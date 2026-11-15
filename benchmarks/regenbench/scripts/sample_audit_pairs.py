@@ -3,6 +3,7 @@ import random
 from collections import defaultdict
 from pathlib import Path
 
+
 def main():
     repo_root = Path(__file__).resolve().parent.parent
     pairs_path = repo_root / "experiments" / "summary" / "mode_m_v2_pairs.jsonl"

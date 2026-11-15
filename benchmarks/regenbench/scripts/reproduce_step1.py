@@ -1,6 +1,7 @@
 import json
 import tempfile
 from pathlib import Path
+
 from regenbench.harness.runner import TrialRunner
 
 cases = [

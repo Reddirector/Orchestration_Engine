@@ -10,8 +10,8 @@ from regenbench.faults.crashpoints import CrashInjector
 from regenbench.guards.agentraas_adapter import AgentRaaSAdapter
 from regenbench.guards.analyzer import SemanticAnalyzerGuard
 from regenbench.guards.call4agents_adapter import Call4AgentsAdapter
-from regenbench.guards.idempotent_tools_adapter import IdempotentToolsAdapter
 from regenbench.guards.g8_engine import G8aGuard, G8bGuard, G8EngineGuard, run_g8_worker
+from regenbench.guards.idempotent_tools_adapter import IdempotentToolsAdapter
 from regenbench.guards.intentguard.guard import IntentGuard
 from regenbench.guards.none import NoGuard
 from regenbench.guards.server_key import ServerIdempotencyKeyGuard

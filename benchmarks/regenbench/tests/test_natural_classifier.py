@@ -1,5 +1,4 @@
-import pytest
-from regenbench.drift.natural_classifier import NaturalDriftClassifier, ClassificationResult
+from regenbench.drift.natural_classifier import NaturalDriftClassifier
 
 
 def test_missing_call_gives_no_call():

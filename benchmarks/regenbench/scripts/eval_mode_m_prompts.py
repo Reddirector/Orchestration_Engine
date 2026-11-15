@@ -1,8 +1,9 @@
 import json
 import time
+
 import httpx
+
 from regenbench.core.scenario import ScenarioGenerator
-from regenbench.agents.ollama_client import OllamaClient
 
 
 def main():
@@ -126,7 +127,7 @@ def main():
             latency = time.perf_counter() - t_start
 
             msg = raw_json.get("message", {})
-            tool_calls = msg.get("tool_calls", [])
+            _tool_calls = msg.get("tool_calls", [])
             print(f"LATENCY: {latency:.3f}s")
             print("RAW OLLAMA RESPONSE MESSAGE:")
             print(json.dumps(msg, indent=2))

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 import collections
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
+
 import pandas as pd
 
 
@@ -78,7 +79,7 @@ def generate_table(records: list[dict]) -> str:
     cells = []
     for (guard, cfg, cp, dt), group in df.groupby(["guard", "config", "crash_point", "drift_type"]):
         trials = len(group)
-        mut_cnt = (group["mutated"] == True).sum()
+        mut_cnt = int(group["mutated"].sum())
         mut_val = str(mut_cnt) if mut_cnt > 0 else "n/a"
         dup = (group["outcome"] == "DUP").sum()
         ok = (group["outcome"] == "OK").sum()

@@ -1,5 +1,6 @@
 import json
 from unittest.mock import MagicMock
+
 from regenbench.core.scenario import ScenarioGenerator
 
 

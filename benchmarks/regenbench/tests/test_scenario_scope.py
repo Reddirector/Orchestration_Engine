@@ -1,6 +1,7 @@
 from regenbench.core.scenario import ScenarioGenerator
 from regenbench.drift.mutators import DriftMutator
 
+
 def test_scenario_drift_scope_active_and_na_cells():
     """Formally defines which (scenario, drift) cells are active vs n/a."""
     scope = {

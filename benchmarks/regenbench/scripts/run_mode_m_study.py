@@ -2,7 +2,9 @@ import json
 import random
 import time
 from pathlib import Path
+
 import pandas as pd
+
 from regenbench.agents.ollama_client import OllamaClient
 from regenbench.core.scenario import ScenarioGenerator
 from regenbench.drift.classifier import DeterministicDriftClassifier
@@ -166,7 +168,7 @@ def main():
     # 1. By Condition (C0-C4)
     summary_cond = df.groupby("condition").agg(
         total=("pair_id", "count"),
-        unchanged_d0=("changed", lambda x: (x == False).sum()),
+        unchanged_d0=("changed", lambda x: (~x).sum()),
         changed_drift=("changed", "sum"),
         change_rate=("changed", lambda x: f"{(x.sum() / len(x)) * 100:.1f}%")
     ).reset_index()

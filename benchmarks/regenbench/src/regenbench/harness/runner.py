@@ -7,7 +7,12 @@ from pathlib import Path
 
 from regenbench.core.env import EnvironmentRecord
 from regenbench.core.ledger import EffectLedger
-from regenbench.core.outcomes import ControlOutcome, OutcomeOracle, TargetOutcome, TrialClassification
+from regenbench.core.outcomes import (
+    ControlOutcome,
+    OutcomeOracle,
+    TargetOutcome,
+    TrialClassification,
+)
 from regenbench.core.scenario import ScenarioGenerator
 from regenbench.services.server import MockServicesServer
 

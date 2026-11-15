@@ -1,7 +1,9 @@
 import json
 from collections import Counter
 from pathlib import Path
+
 from regenbench.drift.natural_classifier import NaturalDriftClassifier
+
 
 def main():
     repo_root = Path(__file__).resolve().parent.parent

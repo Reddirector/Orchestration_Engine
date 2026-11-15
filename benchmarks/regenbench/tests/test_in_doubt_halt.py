@@ -1,4 +1,3 @@
-import pytest
 from regenbench.harness.runner import TrialRunner
 
 

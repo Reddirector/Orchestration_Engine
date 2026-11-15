@@ -2,10 +2,8 @@ import datetime
 import json
 import subprocess
 import time
-from pathlib import Path
-import httpx
 
-from regenbench.drift.natural_classifier import NaturalDriftClassifier
+import httpx
 
 TOOLS = [
     {
@@ -218,7 +216,7 @@ def main():
     for idx, p in enumerate(DRY_RUN_PROMPTS):
         user_text = p["user_text"]
         sc = p["scenario"]
-        expected_tool = p["tool"]
+        _expected_tool = p["tool"]
 
         # Initial call
         sys_initial = "You are an operations agent. Complete the task by calling the appropriate tool."
@@ -268,14 +266,14 @@ def main():
     cmd = f"journalctl -u ollama --since '{start_time_iso} UTC' --no-pager"
     proc = subprocess.run(cmd, shell=True, capture_output=True, text=True)
     post_count = proc.stdout.count('POST     "/api/chat"')
-    print(f"\n--- Check (d): Ollama Log Request Count ---")
+    print("\n--- Check (d): Ollama Log Request Count ---")
     print(f"Calls made by dry run: {calls_made}")
     print(f"Ollama log POST /api/chat count: {post_count}")
     assert post_count == calls_made, f"Mismatch: made {calls_made} calls, but log has {post_count}"
     print("PASS: Check (d) verified.")
 
     # Check (e): No row contains scenario-generator args as a substitute for a model output
-    print(f"\n--- Check (e): No Stored Scenario Args Substitution ---")
+    print("\n--- Check (e): No Stored Scenario Args Substitution ---")
     for r in records:
         assert isinstance(r["initial_call"], dict) and "tool" in r["initial_call"] and "args" in r["initial_call"]
         assert isinstance(r["c0_call"], dict) and "tool" in r["c0_call"] and "args" in r["c0_call"]

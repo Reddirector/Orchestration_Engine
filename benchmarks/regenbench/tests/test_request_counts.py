@@ -1,6 +1,7 @@
 from pathlib import Path
+
 from regenbench.core.ledger import EffectLedger
-from regenbench.core.outcomes import OutcomeOracle, TargetOutcome
+from regenbench.core.outcomes import OutcomeOracle
 
 
 def test_ledger_records_and_counts_requests(tmp_path: Path):
