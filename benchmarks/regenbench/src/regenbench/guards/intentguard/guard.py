@@ -86,6 +86,11 @@ class IntentGuard(Guard):
             try:
                 res = fn(*args, **kwargs)
             except Exception as e:
+                try:
+                    from regenbench.core.swallowed_tracker import record_swallowed
+                    record_swallowed("intentguard_execute_fn", e, self.workdir)
+                except Exception:
+                    pass
                 with sqlite3.connect(str(self.db_path)) as conn:
                     conn.execute(
                         "UPDATE intent_store SET state = 'DOUBT' WHERE intent_key = ?",

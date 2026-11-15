@@ -110,6 +110,8 @@ def main():
     args = parser.parse_args()
 
     workdir = Path(args.workdir)
+    from regenbench.core.swallowed_tracker import set_workdir
+    set_workdir(workdir)
     scenario = ScenarioGenerator.generate(args.scenario, seed=args.seed)
 
     if args.guard in ("G8a", "G8b"):

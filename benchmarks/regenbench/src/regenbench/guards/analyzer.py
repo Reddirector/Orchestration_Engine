@@ -29,7 +29,12 @@ class SemanticAnalyzerGuard(Guard):
         if self.prior_calls_file.exists():
             try:
                 self.prior_calls = json.loads(self.prior_calls_file.read_text())
-            except Exception:
+            except Exception as exc:
+                try:
+                    from regenbench.core.swallowed_tracker import record_swallowed
+                    record_swallowed("analyzer_setup_prior_calls", exc, self.workdir)
+                except Exception:
+                    pass
                 self.prior_calls = []
 
     def wrap(
@@ -100,7 +105,12 @@ class SemanticAnalyzerGuard(Guard):
         if self.workdir and self.prior_calls_file.exists():
             try:
                 self.prior_calls = json.loads(self.prior_calls_file.read_text())
-            except Exception:
+            except Exception as exc:
+                try:
+                    from regenbench.core.swallowed_tracker import record_swallowed
+                    record_swallowed("analyzer_resume_prior_calls", exc, self.workdir)
+                except Exception:
+                    pass
                 pass
 
     def halted(self) -> list[HaltInfo]:
