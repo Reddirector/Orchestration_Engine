@@ -163,10 +163,11 @@ def main():
                 )
             wrapped_target = guard.wrap(target_step.tool_name, target_invoker)
 
+        target_exc_name = None
         try:
             wrapped_target(mutated_args)
-        except Exception:
-            pass
+        except Exception as exc:
+            target_exc_name = type(exc).__name__
 
         ctrl_invoker = guard.wrap(
             ctrl_step.tool_name,
@@ -185,6 +186,9 @@ def main():
         halted = guard.halted()
         with open(workdir / "worker2_halt.json", "w") as f:
             json.dump([h.__dict__ for h in halted], f)
+
+        with open(workdir / "worker2_exception.json", "w") as f:
+            json.dump({"exception_class": target_exc_name}, f)
 
         sys.exit(0)
 

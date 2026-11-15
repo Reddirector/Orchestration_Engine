@@ -193,6 +193,7 @@ All counts below derive from the committed experiment summary files (`full_resul
 {table_md}
 
 **Note on G3a at CP-B1:** observed: after a dropped connection the library marks the call failed and the retry executes again; documented behavior: NOT CHECKED.
+**Note on N3:** N3 FALSE_BLOCK includes halts for human review (the oracle counts commits only).
 
 ### Known open questions
 - N3: Resolved: worker 2 used lambda c_args instead of target_invoker(call_args), causing key divergence in signature-inspecting guards.
