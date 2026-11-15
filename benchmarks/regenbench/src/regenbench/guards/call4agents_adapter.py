@@ -51,9 +51,9 @@ class Call4AgentsAdapter(Guard):
             try:
                 with call4agents.run(self.run_id):
                     return c4a_decorated(*args, **call_kw)
-            except call4agents.EffectInDoubt as exc:
+            except (call4agents.EffectInDoubt, call4agents.KeyConflict) as exc:
                 self._halted.append(
-                    HaltInfo(tool_name=tool_name, args=call_kw, reason=f"EffectInDoubt: {exc}")
+                    HaltInfo(tool_name=tool_name, args=call_kw, reason=f"{type(exc).__name__}: {exc}")
                 )
                 raise
 

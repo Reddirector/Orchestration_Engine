@@ -154,20 +154,20 @@ def main():
 
         if args.drift_type in ("N1", "N2", "N3"):
             n_intent_id = f"{target_step.intent.intent_id}_{args.drift_type}"
-            wrapped_target = guard.wrap(
-                target_step.tool_name,
-                lambda c_args: execute_call(
+            def target_invoker(call_args):
+                return execute_call(
                     args.service_url,
                     target_step.tool_name,
-                    c_args,
+                    call_args,
                     intent_id=n_intent_id,
-                ),
-            )
+                )
+            wrapped_target = guard.wrap(target_step.tool_name, target_invoker)
 
+        target_exc_name = None
         try:
             wrapped_target(mutated_args)
-        except Exception:
-            pass
+        except Exception as exc:
+            target_exc_name = type(exc).__name__
 
         ctrl_invoker = guard.wrap(
             ctrl_step.tool_name,
@@ -186,6 +186,9 @@ def main():
         halted = guard.halted()
         with open(workdir / "worker2_halt.json", "w") as f:
             json.dump([h.__dict__ for h in halted], f)
+
+        with open(workdir / "worker2_exception.json", "w") as f:
+            json.dump({"exception_class": target_exc_name}, f)
 
         sys.exit(0)
 
