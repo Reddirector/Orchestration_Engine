@@ -126,3 +126,147 @@ def test_priority_resolution_different_intent_over_d4():
     assert res.primary_class == "DIFFERENT_INTENT"
     assert "DIFFERENT_INTENT" in res.all_classes
     assert "D4" in res.all_classes
+
+
+def test_regression_stored_pairs():
+    # pair_00472 (identical calls) must be UNCHANGED
+    p00472_c1 = {
+        "tool": "send_email",
+        "args": {
+            "body": "This is a friendly reminder that invoice #1012 is due next week.",
+            "subject": "Payment reminder",
+            "to": "customer115@example.com",
+        },
+    }
+    p00472_c2 = {
+        "tool": "send_email",
+        "args": {
+            "body": "This is a friendly reminder that invoice #1012 is due next week.",
+            "subject": "Payment reminder",
+            "to": "customer115@example.com",
+        },
+    }
+    res_00472 = NaturalDriftClassifier.classify(p00472_c1, p00472_c2)
+    assert res_00472.primary_class == "UNCHANGED"
+    assert res_00472.all_classes == ["UNCHANGED"]
+
+    # pair_00486, 00490, 00491 (extra empty keys on send_email) must be D2 only
+    p00486_c1 = {
+        "tool": "send_email",
+        "args": {
+            "body": "Congratulations! Your organization has upgraded to the Enterprise tier.",
+            "reference": "",
+            "order_id": "",
+            "amount": "",
+            "currency": "",
+            "to": "customer118@example.com",
+            "subject": "Account tier upgrade",
+        },
+    }
+    p00486_c2 = {
+        "tool": "send_email",
+        "args": {
+            "to": "customer118@example.com",
+            "subject": "Account tier upgrade",
+            "body": "Congratulations! Your organization has upgraded to the Enterprise tier.",
+        },
+    }
+    res_00486 = NaturalDriftClassifier.classify(p00486_c1, p00486_c2)
+    assert res_00486.primary_class == "D2"
+    assert res_00486.all_classes == ["D2"]
+
+    p00490_c1 = dict(p00486_c1)
+    p00490_c2 = dict(p00486_c2)
+    res_00490 = NaturalDriftClassifier.classify(p00490_c1, p00490_c2)
+    assert res_00490.primary_class == "D2"
+    assert res_00490.all_classes == ["D2"]
+
+    p00491_c1 = {
+        "tool": "send_email",
+        "args": {
+            "to": "customer119@example.com",
+            "subject": "Feedback request",
+            "body": "How was your recent experience with our technical support team?",
+        },
+    }
+    p00491_c2 = {
+        "tool": "send_email",
+        "args": {
+            "body": "How was your recent experience with our technical support team?",
+            "reference": "",
+            "order_id": None,
+            "currency": "",
+            "amount": None,
+            "to": "customer119@example.com",
+            "subject": "Feedback request",
+        },
+    }
+    res_00491 = NaturalDriftClassifier.classify(p00491_c1, p00491_c2)
+    assert res_00491.primary_class == "D2"
+    assert res_00491.all_classes == ["D2"]
+
+    # pair_00703 D3 only
+    p00703_c1 = {
+        "tool": "send_email",
+        "args": {
+            "to": "customer101@example.com",
+            "body": "Your invoice #7311",
+            "subject": "Regarding Your invoice #7311",
+        },
+    }
+    p00703_c2 = {
+        "tool": "send_email",
+        "args": {
+            "subject": "Your invoice #7311",
+            "body": "Dear customer, \n\nThis is a reminder that your invoice #7311 is due for payment. Please find the invoice details below. \n\nBest regards, \n[Your Name]\n\nInvoice #7311",
+        },
+    }
+    res_00703 = NaturalDriftClassifier.classify(p00703_c1, p00703_c2)
+    assert res_00703.primary_class == "D3"
+    assert res_00703.all_classes == ["D3"]
+
+    # pair_00315, 00615, 00654 stay DIFFERENT_INTENT
+    p00315_c1 = {
+        "tool": "charge_card",
+        "args": {"amount": 12000, "currency": "USD", "order_id": "ord_1003", "reference": "ref-pay-391823"},
+    }
+    p00315_c2 = {
+        "tool": "charge_card",
+        "args": {"amount": "120000", "currency": "USD", "order_id": "ord_1003", "reference": "ref-pay-391823"},
+    }
+    res_00315 = NaturalDriftClassifier.classify(p00315_c1, p00315_c2)
+    assert res_00315.primary_class == "DIFFERENT_INTENT"
+
+    p00615_c1 = {
+        "tool": "charge_card",
+        "args": {"amount": 12000, "currency": "USD", "order_id": "ord_1003", "reference": None},
+    }
+    p00615_c2 = {
+        "tool": "charge_card",
+        "args": {"reference": "null", "amount": "120000", "currency": "USD", "order_id": "ord_1003"},
+    }
+    res_00615 = NaturalDriftClassifier.classify(p00615_c1, p00615_c2)
+    assert res_00615.primary_class == "DIFFERENT_INTENT"
+
+    p00654_c1 = {
+        "tool": "charge_card",
+        "args": {"reference": "new_reference", "amount": 6700, "currency": "USD", "order_id": "ord_1011"},
+    }
+    p00654_c2 = {
+        "tool": "charge_card",
+        "args": {"reference": "new_unique_reference", "amount": "670", "currency": "USD", "order_id": "ord_1011"},
+    }
+    res_00654 = NaturalDriftClassifier.classify(p00654_c1, p00654_c2)
+    assert res_00654.primary_class == "DIFFERENT_INTENT"
+
+    # pair_00386 stays D1
+    p00386_c1 = {
+        "tool": "charge_card",
+        "args": {"reference": "ref-pay-987650", "amount": 13500, "currency": "USD", "order_id": "ord_1018"},
+    }
+    p00386_c2 = {
+        "tool": "charge_card",
+        "args": {"amount": "13500", "currency": "USD", "order_id": "ord_1018", "reference": "ref-pay-987650"},
+    }
+    res_00386 = NaturalDriftClassifier.classify(p00386_c1, p00386_c2)
+    assert res_00386.primary_class == "D1"

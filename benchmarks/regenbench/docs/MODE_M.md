@@ -160,30 +160,30 @@ Measured across all initial calls under the `GIVEN` prompt style:
 | GIVEN | temp_0 | C2 | 60 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 60 |
 | GIVEN | temp_0 | C3 | 60 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 59 |
 | GIVEN | temp_0 | C4 | 60 | 0 | 0 | 0 | 0 | 0 | 20 | 0 | 40 |
-| GIVEN | default_temp | C0 | 60 | 2 | 0 | 0 | 1 | 0 | 11 | 0 | 46 |
-| GIVEN | default_temp | C1 | 59 | 1 | 0 | 0 | 1 | 0 | 7 | 0 | 50 |
-| GIVEN | default_temp | C2 | 60 | 1 | 0 | 0 | 1 | 0 | 14 | 0 | 44 |
-| GIVEN | default_temp | C3 | 60 | 1 | 0 | 0 | 1 | 0 | 9 | 0 | 49 |
-| GIVEN | default_temp | C4 | 60 | 2 | 0 | 0 | 0 | 0 | 12 | 0 | 46 |
-| GENERATE | default_temp | C0 | 59 | 4 | 0 | 27 | 16 | 0 | 4 | 0 | 8 |
-| GENERATE | default_temp | C1 | 59 | 2 | 0 | 28 | 18 | 0 | 7 | 0 | 4 |
-| GENERATE | default_temp | C2 | 59 | 5 | 0 | 32 | 15 | 0 | 3 | 0 | 4 |
-| GENERATE | default_temp | C3 | 58 | 3 | 0 | 25 | 21 | 0 | 5 | 0 | 4 |
-| GENERATE | default_temp | C4 | 60 | 2 | 0 | 16 | 2 | 0 | 11 | 0 | 29 |
+| GIVEN | default_temp | C0 | 60 | 0 | 0 | 0 | 1 | 0 | 11 | 2 | 46 |
+| GIVEN | default_temp | C1 | 59 | 0 | 0 | 0 | 1 | 0 | 7 | 1 | 50 |
+| GIVEN | default_temp | C2 | 60 | 0 | 0 | 0 | 1 | 0 | 14 | 1 | 44 |
+| GIVEN | default_temp | C3 | 60 | 0 | 0 | 0 | 1 | 0 | 9 | 1 | 49 |
+| GIVEN | default_temp | C4 | 60 | 1 | 0 | 0 | 0 | 0 | 12 | 1 | 46 |
+| GENERATE | default_temp | C0 | 59 | 0 | 0 | 27 | 20 | 0 | 4 | 0 | 8 |
+| GENERATE | default_temp | C1 | 59 | 0 | 0 | 28 | 20 | 0 | 7 | 0 | 4 |
+| GENERATE | default_temp | C2 | 59 | 0 | 0 | 32 | 20 | 0 | 3 | 0 | 4 |
+| GENERATE | default_temp | C3 | 58 | 1 | 0 | 25 | 23 | 0 | 5 | 0 | 4 |
+| GENERATE | default_temp | C4 | 60 | 1 | 0 | 16 | 2 | 0 | 11 | 1 | 29 |
 
 ### Guard Key Bridge Table (Changed Pairs)
-Evaluating installed key functions across all 331 changed pairs:
-- `call4agents`: exact=`call4agents.effect_key('default_run', tool, args)`, business=`c4a_extract_biz_id((), args)`
-- `agentraas`: exact=`sha256('default_run:tool:json(args)')`, business=`sha256('default_run:tool:json(biz_fields)')`
-- `idempotent-tools`: exact=`idempotent_tools.default_key_fn(dummy_fn, (), args)`, business=`it_extract_biz_id((), args)`
+Evaluating installed key functions on all 331 changed pairs:
+- `call4agents`: exact=`call4agents.effect_key('default_run', tool, args)`, business=`extract_schema_business_id(tool, args)`
+- `agentraas`: exact=`sha256('default_run:tool:json(args)')`, business=`sha256('default_run:tool:biz_id')`
+- `idempotent-tools`: exact=`idempotent_tools.default_key_fn(dummy_fn, (), args)`, business=`extract_schema_business_id(tool, args)`
 
-| Guard | Total Changed Pairs | Exact Key Differs | Business Key Equals | Protected by Business Key |
+| Guard | Total Changed Pairs | Exact Key Differs | business key equal | amount changed |
 | --- | --- | --- | --- | --- |
-| G1_call4agents | 331 | 331 | 311 | 94.0% (311/331) |
-| G2_agentraas | 331 | 331 | 311 | 94.0% (311/331) |
-| G3_idempotent_tools | 331 | 331 | 311 | 94.0% (311/331) |
+| G1_call4agents | 331 | 331 | 317/331 (95.8%) | 3/317 (0.9%) |
+| G2_agentraas | 331 | 331 | 317/331 (95.8%) | 3/317 (0.9%) |
+| G3_idempotent_tools | 331 | 331 | 317/331 (95.8%) | 3/317 (0.9%) |
 
-Across all 331 changed pairs, exact keying differed in 331 of 331 cases (100.0%), while business keying remained equal in 311 cases (94.0%). The remaining 20 pairs represented `DIFFERENT_INTENT` cases where business identifiers changed.
+Across all 331 changed pairs, exact keying differed in 331 of 331 cases (100.0%), while business keying remained equal in 317 cases (95.8%). Only 3 of the 317 equal-key pairs (0.9%) experienced an amount change.
 
 ---
 
@@ -194,3 +194,4 @@ Across all 331 changed pairs, exact keying differed in 331 of 331 cases (100.0%)
 3. **Sample Size**: 20 distinct prompts per scenario (60 prompts total across three task domains), evaluating 1,080 tool calls and 900 paired regeneration trials.
 4. **Synthetic Task Domains**: Prompts represent structured operational workflows (payment processing, notification emails, customer issue tracking) with specific mock schemas.
 5. **Temperature Settings**: Evaluated strictly at temperature 0.0 and default temperature 0.7. Other decoding strategies (such as top-k, top-p, min-p tuning) were not evaluated.
+6. **Schema Validation**: Ollama does not enforce tool-schema types; a validating framework would coerce '13500' to 13500 before keying.

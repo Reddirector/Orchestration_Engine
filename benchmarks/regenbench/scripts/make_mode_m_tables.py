@@ -1,13 +1,14 @@
 import hashlib
 import json
 import math
+import random
+from collections import defaultdict
 from pathlib import Path
 
 import call4agents
 import idempotent_tools
 from regenbench.drift.mode_m_prompts import get_prompts
-from regenbench.guards.call4agents_adapter import extract_business_id as c4a_extract_biz_id
-from regenbench.guards.idempotent_tools_adapter import extract_business_id as it_extract_biz_id
+from regenbench.drift.natural_classifier import _parse_amount
 
 
 def wilson_interval(k: int, n: int, confidence: float = 0.95) -> tuple[float, float]:
@@ -25,13 +26,23 @@ def wilson_interval(k: int, n: int, confidence: float = 0.95) -> tuple[float, fl
     return lower, upper
 
 
+def extract_schema_business_id(tool: str, args: dict) -> str:
+    if tool == "charge_card":
+        return str(args.get("order_id", ""))
+    elif tool == "send_email":
+        return str(args.get("to", ""))
+    elif tool == "create_ticket":
+        return str(args.get("customer_id", ""))
+    return ""
+
+
 def agentraas_exact_key(tool: str, args: dict) -> str:
     return hashlib.sha256(f"default_run:{tool}:{json.dumps(args, sort_keys=True)}".encode()).hexdigest()
 
 
 def agentraas_biz_key(tool: str, args: dict) -> str:
-    biz_fields = {k: args[k] for k in ["order_id", "to", "customer_id"] if k in args}
-    return hashlib.sha256(f"default_run:{tool}:{json.dumps(biz_fields, sort_keys=True)}".encode()).hexdigest()
+    biz_val = extract_schema_business_id(tool, args)
+    return hashlib.sha256(f"default_run:{tool}:{biz_val}".encode()).hexdigest()
 
 
 def dummy_tool_fn():
@@ -43,7 +54,8 @@ def main():
     summary_dir = repo_root / "experiments" / "summary"
 
     calls_path = summary_dir / "mode_m_v2_calls.jsonl"
-    pairs_path = summary_dir / "mode_m_v2_pairs.jsonl"
+    pairs_path = summary_dir / "mode_m_v3_pairs.jsonl"
+    v2_pairs_path = summary_dir / "mode_m_v2_pairs_INVALID.jsonl"
 
     if not pairs_path.exists() or not calls_path.exists():
         print(f"Results files not found: {pairs_path} or {calls_path}")
@@ -61,7 +73,14 @@ def main():
             if line.strip():
                 pairs.append(json.loads(line))
 
-    print(f"Loaded {len(calls)} calls and {len(pairs)} pairs.\n")
+    v2_pairs = []
+    if v2_pairs_path.exists():
+        with open(v2_pairs_path, "r", encoding="utf-8") as f:
+            for line in f:
+                if line.strip():
+                    v2_pairs.append(json.loads(line))
+
+    print(f"Loaded {len(calls)} calls and {len(pairs)} v3 pairs.\n")
 
     # 1. Share of initial calls whose GIVEN fields equal prompt values
     prompts = get_prompts()
@@ -77,7 +96,7 @@ def main():
         expected = prompt_map[(sc, p_idx)]["fields"]
         actual = c.get("args") or {}
 
-        # Check equality of fields
+        # Check equality of schema fields
         is_match = True
         for k, v in expected.items():
             if actual.get(k) != v:
@@ -119,7 +138,7 @@ def main():
             groups[key] = []
         groups[key].append(p)
 
-    print("### Natural Drift by Condition and Configuration")
+    print("### Natural Drift by Condition and Configuration (v3)")
     headers = [
         "Style", "Temp", "Cond", "Total", "Usable", "NO_CALL", "WRONG_TOOL",
         "Changed", "Rate (95% CI)", "S1 (Chg/Tot)", "S2 (Chg/Tot)", "S3 (Chg/Tot)"
@@ -159,7 +178,7 @@ def main():
     print()
 
     # 3. Primary Class Breakdown Table
-    print("### Primary Class Breakdown by Condition and Configuration")
+    print("### Primary Class Breakdown by Condition and Configuration (v3)")
     class_headers = ["Style", "Temp", "Cond", "Usable"] + primary_classes
     print("| " + " | ".join(class_headers) + " |")
     print("| " + " | ".join(["---"] * len(class_headers)) + " |")
@@ -174,68 +193,129 @@ def main():
     print()
 
     # 4. Bridge Table
-    print("### Guard Key Bridge Table (Changed Pairs)")
+    print("### Guard Key Bridge Table (Changed Pairs, Schema Business Key)")
     print("Evaluating installed key functions on all changed pairs:")
-    print("- call4agents: exact=`call4agents.effect_key('default_run', tool, args)`, business=`c4a_extract_biz_id((), args)`")
-    print("- agentraas: exact=`sha256('default_run:tool:json(args)')`, business=`sha256('default_run:tool:json(biz_fields)')`")
-    print("- idempotent-tools: exact=`idempotent_tools.default_key_fn(dummy_fn, (), args)`, business=`it_extract_biz_id((), args)`\n")
+    print("- call4agents: exact=`call4agents.effect_key('default_run', tool, args)`, business=`extract_schema_business_id(tool, args)`")
+    print("- agentraas: exact=`sha256('default_run:tool:json(args)')`, business=`sha256('default_run:tool:biz_id')`")
+    print("- idempotent-tools: exact=`idempotent_tools.default_key_fn(dummy_fn, (), args)`, business=`extract_schema_business_id(tool, args)`\n")
 
     changed_pairs = [p for p in pairs if p.get("is_usable") and p.get("is_changed")]
     tot_changed = len(changed_pairs)
 
-    c4a_match = 0
-    c4a_exact_diff = 0
-    agentraas_match = 0
-    agentraas_exact_diff = 0
-    it_match = 0
-    it_exact_diff = 0
+    guards = ["G1_call4agents", "G2_agentraas", "G3_idempotent_tools"]
+    stats = {g: {"exact_diff": 0, "biz_match": 0, "amt_changed": 0} for g in guards}
 
     for p in changed_pairs:
         tool = p["initial_tool"]
         i_args = p["initial_args"] or {}
         r_args = p["regenerated_args"] or {}
 
-        # 1. call4agents
+        # Business key from schema only
+        b_init = extract_schema_business_id(tool, i_args)
+        b_regen = extract_schema_business_id(tool, r_args)
+        biz_equal = (b_init != "" and b_init == b_regen)
+
+        # Check if amount changed
+        amt_changed = False
+        if tool == "charge_card" and ("amount" in i_args or "amount" in r_args):
+            p1 = _parse_amount(i_args.get("amount"))
+            p2 = _parse_amount(r_args.get("amount"))
+            if p1 != p2:
+                amt_changed = True
+
+        # G1_call4agents
         c4a_k_init = call4agents.effect_key("default_run", tool, i_args)
         c4a_k_regen = call4agents.effect_key("default_run", tool, r_args)
-        c4a_b_init = c4a_extract_biz_id((), i_args)
-        c4a_b_regen = c4a_extract_biz_id((), r_args)
         if c4a_k_init != c4a_k_regen:
-            c4a_exact_diff += 1
-            if c4a_b_init == c4a_b_regen:
-                c4a_match += 1
+            stats["G1_call4agents"]["exact_diff"] += 1
+            if biz_equal:
+                stats["G1_call4agents"]["biz_match"] += 1
+                if amt_changed:
+                    stats["G1_call4agents"]["amt_changed"] += 1
 
-        # 2. agentraas
+        # G2_agentraas
         ar_k_init = agentraas_exact_key(tool, i_args)
         ar_k_regen = agentraas_exact_key(tool, r_args)
-        ar_b_init = agentraas_biz_key(tool, i_args)
-        ar_b_regen = agentraas_biz_key(tool, r_args)
         if ar_k_init != ar_k_regen:
-            agentraas_exact_diff += 1
-            if ar_b_init == ar_b_regen:
-                agentraas_match += 1
+            stats["G2_agentraas"]["exact_diff"] += 1
+            if biz_equal:
+                stats["G2_agentraas"]["biz_match"] += 1
+                if amt_changed:
+                    stats["G2_agentraas"]["amt_changed"] += 1
 
-        # 3. idempotent-tools
+        # G3_idempotent_tools
         it_k_init = idempotent_tools.default_key_fn(dummy_tool_fn, (), i_args)
         it_k_regen = idempotent_tools.default_key_fn(dummy_tool_fn, (), r_args)
-        it_b_init = it_extract_biz_id((), i_args)
-        it_b_regen = it_extract_biz_id((), r_args)
         if it_k_init != it_k_regen:
-            it_exact_diff += 1
-            if it_b_init == it_b_regen:
-                it_match += 1
+            stats["G3_idempotent_tools"]["exact_diff"] += 1
+            if biz_equal:
+                stats["G3_idempotent_tools"]["biz_match"] += 1
+                if amt_changed:
+                    stats["G3_idempotent_tools"]["amt_changed"] += 1
 
-    bridge_headers = ["Guard", "Total Changed Pairs", "Exact Key Differs", "Business Key Equals", "Protected by Business Key"]
+    bridge_headers = ["Guard", "Total Changed Pairs", "Exact Key Differs", "business key equal", "amount changed"]
     print("| " + " | ".join(bridge_headers) + " |")
     print("| " + " | ".join(["---"] * len(bridge_headers)) + " |")
 
-    def format_bridge_row(name, total, diff, match):
-        pct = (match / total * 100) if total else 0.0
-        return [name, str(total), str(diff), str(match), f"{pct:.1f}% ({match}/{total})"]
+    for g in guards:
+        st = stats[g]
+        row = [
+            g,
+            str(tot_changed),
+            str(st["exact_diff"]),
+            f"{st['biz_match']}/{tot_changed} ({st['biz_match']/tot_changed*100:.1f}%)" if tot_changed else "0",
+            f"{st['amt_changed']}/{st['biz_match']} ({st['amt_changed']/st['biz_match']*100:.1f}%)" if st['biz_match'] else "0"
+        ]
+        print("| " + " | ".join(row) + " |")
+    print()
 
-    print("| " + " | ".join(format_bridge_row("G1_call4agents", tot_changed, c4a_exact_diff, c4a_match)) + " |")
-    print("| " + " | ".join(format_bridge_row("G2_agentraas", tot_changed, agentraas_exact_diff, agentraas_match)) + " |")
-    print("| " + " | ".join(format_bridge_row("G3_idempotent_tools", tot_changed, it_exact_diff, it_match)) + " |")
+    # 5. Audit Sample with seed 7 (30 pairs)
+    random.seed(7)
+    sampled = list(pairs)
+    random.shuffle(sampled)
+    sample_30 = sampled[:30]
+
+    print("### Audit Sample (30 pairs, seed 7)")
+    for idx, p in enumerate(sample_30):
+        pid = p["pair_id"]
+        sc = p["scenario"]
+        st = p["style"]
+        c = p["condition"]
+        prim = p["primary_class"]
+        all_c = p["all_classes"]
+        it = p["initial_tool"]
+        ia = p["initial_args"]
+        rt = p["regenerated_tool"]
+        ra = p["regenerated_args"]
+        print(f"[{idx+1:02d}] Pair ID: {pid} | Sc: {sc} | Style: {st} | Cond: {c} | Primary: {prim} | All: {all_c}")
+        print(f"     Init:  {it}({ia})")
+        print(f"     Regen: {rt}({ra})")
+    print()
+
+    # 6. Pairs whose class changed in Step 3 (max 15)
+    print("### Pairs whose class changed in Step 3 (max 15 shown)")
+    v2_map = {p["pair_id"]: p for p in v2_pairs}
+    changed_step3 = []
+    for p in pairs:
+        pid = p["pair_id"]
+        if pid in v2_map and v2_map[pid]["primary_class"] != p["primary_class"]:
+            changed_step3.append((v2_map[pid], p))
+
+    print(f"Total pairs whose primary class changed: {len(changed_step3)}")
+    for idx, (old_p, new_p) in enumerate(changed_step3[:15]):
+        pid = new_p["pair_id"]
+        sc = new_p["scenario"]
+        st = new_p["style"]
+        c = new_p["condition"]
+        old_cls = old_p["primary_class"]
+        new_cls = new_p["primary_class"]
+        it = new_p["initial_tool"]
+        ia = new_p["initial_args"]
+        rt = new_p["regenerated_tool"]
+        ra = new_p["regenerated_args"]
+        print(f"[{idx+1:02d}] {pid} | Sc: {sc} | {st} {c} | Transition: {old_cls} -> {new_cls}")
+        print(f"     Init:  {it}({ia})")
+        print(f"     Regen: {rt}({ra})")
 
 
 if __name__ == "__main__":
