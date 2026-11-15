@@ -154,15 +154,14 @@ def main():
 
         if args.drift_type in ("N1", "N2", "N3"):
             n_intent_id = f"{target_step.intent.intent_id}_{args.drift_type}"
-            wrapped_target = guard.wrap(
-                target_step.tool_name,
-                lambda c_args: execute_call(
+            def target_invoker(call_args):
+                return execute_call(
                     args.service_url,
                     target_step.tool_name,
-                    c_args,
+                    call_args,
                     intent_id=n_intent_id,
-                ),
-            )
+                )
+            wrapped_target = guard.wrap(target_step.tool_name, target_invoker)
 
         try:
             wrapped_target(mutated_args)

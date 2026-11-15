@@ -44,7 +44,7 @@ All counts below derive from the committed experiment summary files (`full_resul
 | G1 | default | CP-B2 | D6 (post-hoc) | 30 | 30 | 30 | 0 | 0 | 0 | 0 |
 | G1 | default | CP-B2 | N1 | 30 | 30 | 0 | 30 | 0 | 0 | 0 |
 | G1 | default | CP-B2 | N2 | 30 | 30 | 0 | 30 | 0 | 0 | 0 |
-| G1 | default | CP-B2 | N3 | 30 | n/a | 0 | 30 | 0 | 0 | 0 |
+| G1 | default | CP-B2 | N3 | 30 | n/a | 0 | 0 | 0 | 0 | 30 |
 | G1 | default | CP-C | D0 | 30 | n/a | 0 | 0 | 30 | 0 | 0 |
 | G1 | default | CP-C | D1 | 30 | 10 | 10 | 0 | 20 | 0 | 0 |
 | G1 | default | CP-D | D0 | 30 | n/a | 0 | 30 | 0 | 0 | 0 |
@@ -52,8 +52,8 @@ All counts below derive from the committed experiment summary files (`full_resul
 | G1 | default | CP-E | D0 | 30 | n/a | 0 | 30 | 0 | 0 | 0 |
 | G1 | default | CP-E | D1 | 30 | 10 | 10 | 20 | 0 | 0 | 0 |
 | G1_workaround | workaround | CP-B2 | D0 | 30 | n/a | 0 | 0 | 30 | 0 | 0 |
-| G1_workaround | workaround | CP-B2 | D1 | 30 | 10 | 0 | 2 | 28 | 0 | 0 |
-| G1_workaround | workaround | CP-B2 | D4 | 30 | 20 | 0 | 20 | 10 | 0 | 0 |
+| G1_workaround | workaround | CP-B2 | D1 | 30 | 10 | 0 | 0 | 30 | 0 | 0 |
+| G1_workaround | workaround | CP-B2 | D4 | 30 | 20 | 0 | 0 | 30 | 0 | 0 |
 | G2 | default | CP-A | D0 | 30 | n/a | 0 | 0 | 30 | 0 | 0 |
 | G2 | default | CP-A | D1 | 30 | 10 | 0 | 10 | 20 | 0 | 0 |
 | G2 | default | CP-B1 | D0 | 30 | n/a | 0 | 0 | 30 | 0 | 0 |
@@ -89,7 +89,7 @@ All counts below derive from the committed experiment summary files (`full_resul
 | G3a | default | CP-B2 | D6 (post-hoc) | 30 | 30 | 30 | 0 | 0 | 0 | 0 |
 | G3a | default | CP-B2 | N1 | 30 | 30 | 0 | 30 | 0 | 0 | 0 |
 | G3a | default | CP-B2 | N2 | 30 | 30 | 0 | 30 | 0 | 0 | 0 |
-| G3a | default | CP-B2 | N3 | 30 | n/a | 0 | 30 | 0 | 0 | 0 |
+| G3a | default | CP-B2 | N3 | 30 | n/a | 0 | 0 | 0 | 0 | 30 |
 | G3a | default | CP-C | D0 | 30 | n/a | 0 | 0 | 30 | 0 | 0 |
 | G3a | default | CP-C | D1 | 30 | 10 | 10 | 0 | 20 | 0 | 0 |
 | G3a | default | CP-D | D0 | 30 | n/a | 0 | 30 | 0 | 0 | 0 |
@@ -166,8 +166,8 @@ All counts below derive from the committed experiment summary files (`full_resul
 **Note on G3a at CP-B1:** observed: after a dropped connection the library marks the call failed and the retry executes again; documented behavior: NOT CHECKED.
 
 ### Known open questions
-- N3: G1 and G3a show 30 OK, G2 shows 30 FALSE_BLOCK; the cause is not yet explained.
-- G1_workaround vs G3b: same business-ID key, different results on mutated D4 trials; cause not yet explained.
+- N3: Resolved: worker 2 used lambda c_args instead of target_invoker(call_args), causing key divergence in signature-inspecting guards.
+- G1_workaround vs G3b: Resolved: call4agents raises KeyConflict on argument drift under c4a_key; adapter now catches KeyConflict as halt.
 - G7 (rule-based) loses 30/30 effects at CP-A and false-blocks 10/30 on N1.
 
 ### Limitations

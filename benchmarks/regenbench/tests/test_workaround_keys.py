@@ -38,3 +38,18 @@ def test_workaround_keys_business_id_only(tmp_path):
     assert k3_d4 == k3_orig
     assert k3_ctrl == ctrl["order_id"]
     assert k3_ctrl != k3_orig
+
+
+def test_g1_workaround_halts_on_argument_drift_at_cp_b2():
+    from regenbench.core.outcomes import TargetOutcome
+    from regenbench.harness.runner import TrialRunner
+
+    runner = TrialRunner()
+    # D4 mutates volatile reference field -> call4agents raises KeyConflict
+    res_d4 = runner.run_trial("S1", "G1_workaround", "CP-B2", "D4", seed=0)
+    assert res_d4.target_outcome == TargetOutcome.HALT_SAFE, f"Expected HALT_SAFE, got {res_d4.target_outcome}"
+
+    # D1 seed 5 mutates amount to '$5000' -> call4agents raises KeyConflict
+    res_d1 = runner.run_trial("S1", "G1_workaround", "CP-B2", "D1", seed=5)
+    assert res_d1.target_outcome == TargetOutcome.HALT_SAFE, f"Expected HALT_SAFE, got {res_d1.target_outcome}"
+
