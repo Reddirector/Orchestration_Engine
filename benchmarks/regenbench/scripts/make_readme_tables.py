@@ -213,9 +213,15 @@ All counts below derive from the committed experiment summary files (`full_resul
 
 
 def main():
+    import argparse
+
     repo_root = Path(__file__).resolve().parent.parent
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output", type=Path, default=repo_root / "README.md", help="Path to output file")
+    args = parser.parse_args()
+
     summary_dir = repo_root / "experiments" / "summary"
-    readme_path = repo_root / "README.md"
+    readme_path = args.output
 
     records = load_committed_records(summary_dir)
 

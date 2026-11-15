@@ -204,7 +204,7 @@ def test_regression_stored_pairs():
     assert res_00491.primary_class == "D2"
     assert res_00491.all_classes == ["D2"]
 
-    # pair_00703 D3 only
+    # pair_00703 has missing 'to' in regenerated, so DIFFERENT_INTENT
     p00703_c1 = {
         "tool": "send_email",
         "args": {
@@ -221,8 +221,8 @@ def test_regression_stored_pairs():
         },
     }
     res_00703 = NaturalDriftClassifier.classify(p00703_c1, p00703_c2)
-    assert res_00703.primary_class == "D3"
-    assert res_00703.all_classes == ["D3"]
+    assert res_00703.primary_class == "DIFFERENT_INTENT"
+    assert res_00703.all_classes == ["DIFFERENT_INTENT"]
 
     # pair_00315, 00615, 00654 stay DIFFERENT_INTENT
     p00315_c1 = {

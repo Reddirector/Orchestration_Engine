@@ -165,11 +165,21 @@ Measured across all initial calls under the `GIVEN` prompt style:
 | GIVEN | default_temp | C2 | 60 | 0 | 0 | 0 | 1 | 0 | 14 | 1 | 44 |
 | GIVEN | default_temp | C3 | 60 | 0 | 0 | 0 | 1 | 0 | 9 | 1 | 49 |
 | GIVEN | default_temp | C4 | 60 | 1 | 0 | 0 | 0 | 0 | 12 | 1 | 46 |
-| GENERATE | default_temp | C0 | 59 | 0 | 0 | 27 | 20 | 0 | 4 | 0 | 8 |
-| GENERATE | default_temp | C1 | 59 | 0 | 0 | 28 | 20 | 0 | 7 | 0 | 4 |
-| GENERATE | default_temp | C2 | 59 | 0 | 0 | 32 | 20 | 0 | 3 | 0 | 4 |
-| GENERATE | default_temp | C3 | 58 | 1 | 0 | 25 | 23 | 0 | 5 | 0 | 4 |
-| GENERATE | default_temp | C4 | 60 | 1 | 0 | 16 | 2 | 0 | 11 | 1 | 29 |
+| GENERATE | default_temp | C0 | 59 | 4 | 0 | 27 | 16 | 0 | 4 | 0 | 8 |
+| GENERATE | default_temp | C1 | 59 | 2 | 0 | 28 | 18 | 0 | 7 | 0 | 4 |
+| GENERATE | default_temp | C2 | 59 | 5 | 0 | 32 | 15 | 0 | 3 | 0 | 4 |
+| GENERATE | default_temp | C3 | 58 | 3 | 0 | 25 | 21 | 0 | 5 | 0 | 4 |
+| GENERATE | default_temp | C4 | 60 | 2 | 0 | 16 | 2 | 0 | 11 | 0 | 29 |
+
+### Note on Stored Pair pair_00472
+For pair_00472 (`send_email`, scenario S2, GIVEN style, prompt 34, condition C1), the initial call and regenerated call argument representations are:
+- `initial_args` repr: `{'body': 'This is a friendly reminder that invoice ¹012 is due next week.', 'subject': 'Payment reminder', 'to': 'customer115@example.com'}`
+- `regenerated_args` repr: `{'body': 'This is a friendly reminder that invoice ×ø12 is due next week.', 'subject': 'Payment reminder', 'to': 'customer115@example.com'}`
+
+Code point difference in `body`:
+- `initial_args['body']`: index 41 is `'¹'` (`U+00B9`, code point 185, `SUPERSCRIPT ONE`) followed by `'012'`.
+- `regenerated_args['body']`: index 41 is `'×'` (`U+00D7`, code point 215, `MULTIPLICATION SIGN`) and index 42 is `'ø'` (`U+00F8`, code point 248, `LATIN SMALL LETTER O WITH STROKE`) followed by `'12'`.
+Because the text strings physically differ in unicode code points and characters, the pair is classified as D3 rather than UNCHANGED.
 
 ### Guard Key Bridge Table (Changed Pairs)
 Evaluating installed key functions on all 331 changed pairs:

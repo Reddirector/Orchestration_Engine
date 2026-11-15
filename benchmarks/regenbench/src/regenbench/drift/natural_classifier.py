@@ -182,6 +182,8 @@ class NaturalDriftClassifier:
                     detected.add("DIFFERENT_INTENT")
                 elif to1 != to2:
                     detected.add("D5")
+            elif "to" in args1 or "to" in args2:
+                detected.add("DIFFERENT_INTENT")
 
         elif tool_name == "create_ticket":
             # customer_id
@@ -204,14 +206,15 @@ class NaturalDriftClassifier:
                     detected.add("D4")
 
         # Rule 3: Free text fields (D3 only if text differs after strip and case folding)
-        for ft in schema.get("free_text_keys", set()):
-            if ft in args1 or ft in args2:
-                t1 = str(args1.get(ft, ""))
-                t2 = str(args2.get(ft, ""))
-                if t1.strip().casefold() != t2.strip().casefold():
-                    detected.add("D3")
-                elif t1.strip() != t2.strip():
-                    detected.add("D5")
+        if "DIFFERENT_INTENT" not in detected:
+            for ft in schema.get("free_text_keys", set()):
+                if ft in args1 or ft in args2:
+                    t1 = str(args1.get(ft, ""))
+                    t2 = str(args2.get(ft, ""))
+                    if t1.strip().casefold() != t2.strip().casefold():
+                        detected.add("D3")
+                    elif t1.strip() != t2.strip():
+                        detected.add("D5")
 
         # Format (D1) on non-amount schema numeric fields if any
         for k in (set(args1.keys()) & set(args2.keys()) & schema_keys):

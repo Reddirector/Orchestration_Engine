@@ -54,7 +54,9 @@ def main():
     summary_dir = repo_root / "experiments" / "summary"
 
     calls_path = summary_dir / "mode_m_v2_calls.jsonl"
-    pairs_path = summary_dir / "mode_m_v3_pairs.jsonl"
+    pairs_path = summary_dir / "mode_m_v4_pairs.jsonl"
+    if not pairs_path.exists():
+        pairs_path = summary_dir / "mode_m_v3_pairs.jsonl"
     v2_pairs_path = summary_dir / "mode_m_v2_pairs_INVALID.jsonl"
 
     if not pairs_path.exists() or not calls_path.exists():
