@@ -214,7 +214,10 @@ def check_g(repo_root: Path) -> tuple[bool, str]:
         cwd=str(repo_root),
     )
     if res.returncode != 0 or not res.stdout.strip():
-        return False, "GOLD NOT FROZEN (git tag gold-v1 does not exist)"
+        return (
+            False,
+            "GOLD NOT FROZEN (git tag gold-v1 does not exist; expected failure until human labels are completed and gold-v1 is tagged)",
+        )
 
     diff_res = subprocess.run(
         ["git", "diff", "--quiet", "gold-v1", "--", "tests/gold"],

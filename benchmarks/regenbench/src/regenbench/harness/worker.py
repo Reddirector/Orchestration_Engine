@@ -10,6 +10,7 @@ from regenbench.faults.crashpoints import CrashInjector
 from regenbench.guards.agentraas_adapter import AgentRaaSAdapter
 from regenbench.guards.analyzer import SemanticAnalyzerGuard
 from regenbench.guards.call4agents_adapter import Call4AgentsAdapter
+from regenbench.guards.forwarding_arms import AgentRaaSForwardAdapter, Call4AgentsForwardAdapter
 from regenbench.guards.g8_engine import G8aGuard, G8bGuard, G8EngineGuard, run_g8_worker
 from regenbench.guards.idempotent_tools_adapter import IdempotentToolsAdapter
 from regenbench.guards.intentguard.guard import IntentGuard
@@ -28,8 +29,12 @@ def get_guard(guard_name: str, run_id: str, workdir: Path, service_url: str | No
         guard = Call4AgentsAdapter(use_workaround_key=False)
     elif guard_name == "G1_workaround":
         guard = Call4AgentsAdapter(use_workaround_key=True)
+    elif guard_name == "G1-fwd":
+        guard = Call4AgentsForwardAdapter()
     elif guard_name == "G2":
         guard = AgentRaaSAdapter(use_workaround_key=False)
+    elif guard_name == "G2-fwd":
+        guard = AgentRaaSForwardAdapter()
     elif guard_name == "G2_workaround":
         guard = AgentRaaSAdapter(use_workaround_key=True)
     elif guard_name == "G3a":
