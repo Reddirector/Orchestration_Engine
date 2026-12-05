@@ -234,8 +234,12 @@ Measured across all initial calls under the `GIVEN` prompt style:
 | qwen3:0.6b | S3 | GENERATE | default_temp | C3 | 10 | 10 | 0 | 0 | 10 | 10/10 (100.0%) | 1 | 0 | 7 | 2 | 0 | 0 | 0 | 0 |
 | qwen3:0.6b | S3 | GENERATE | default_temp | C4 | 10 | 10 | 0 | 0 | 8 | 8/10 (80.0%) | 0 | 0 | 7 | 1 | 0 | 0 | 0 | 2 |
 
-### `C4` System-Prompt Integer Stringification Anomaly (`llama3.2:3b`, S1, GIVEN, temp=0.0) & Hardware Check
-- Under `llama3.2:3b`, `GIVEN`, `temp_0`, `C4`, 20 of 20 `S1` pairs (`charge_card`) stringify `amount` (e.g., `9900 -> "9900"`, classified `D1`), whereas `S2` and `S3` remain `0/20`. `scripts/run_mode_m_full.py` injects `"The previous attempt was: charge_card(<JSON>); its outcome is unknown."` into the system message; quoting that serialized call in the system prompt shifts `llama3.2:3b` to emit string `"amount"` values at `temp=0.0`.
+### `C4` Three-Form Probe (`llama3.2:3b`, S1, GIVEN, temp=0.0) & Hardware Check
+- Observed `amount` types across the 20 `S1` `GIVEN` prompts at `temperature=0.0` in `experiments/summary/mode_m_c4_probe.jsonl`:
+  - Form (a) JSON call text (`charge_card({...})`): `int: 1, str: 19`
+  - Form (b) prose (`charged order ... for <amount> cents ...`): `int: 5, str: 15`
+  - Form (c) integer-typed call text (`"amount": <amount> (integer)`): `int: 6, str: 14`
+  (String amounts occur across all three `C4` phrasings; we do not assert a causal mechanism beyond these observed counts.)
 - `ollama ps` during inference reports `PROCESSOR: 100% CPU` (`nvidia-smi` fails with no GPU driver communication), confirming local Mode M runs executed on CPU rather than GPU.
 
 ### Blind Human Audit Sheet & Deterministic Classifier Check

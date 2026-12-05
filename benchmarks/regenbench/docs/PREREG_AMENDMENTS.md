@@ -17,7 +17,7 @@
 ## Pre-Fixup5 `G4`/`G5`/`G6`/`G7` Invalidation & Changed Cells
 
 - **All pre-fixup5 `G4`, `G5`, `G6`, and `G7` results are INVALID** and archived in `experiments/summary/full_results_pre_fixup5.jsonl_INVALID`, `experiments/summary/d2_split_pre_fixup5.jsonl_INVALID`, `experiments/summary/d6_pre_fixup5.jsonl_INVALID`, `experiments/summary/heldout_results_pre_fixup5.jsonl_INVALID`, and `experiments/summary/heldout_results_frozen_pre_fixup5.jsonl_INVALID`.
-- Tag `guards-frozen-v2` already existed at `3e02ac8` (`2026-11-15`) and was NOT modified/moved per tag-freeze rules.
+- Tag `guards-frozen-v2` (`3e02ac8`) is superseded by **`guards-frozen-v3` (`c4a06aa`)**, created after Fix-up #5 and the `G1-fwd`/`G2-fwd` server-key forwarding arms (`G3a-fwd`: `NOT RUN`, no forwarding option in `idempotent-tools==0.1.1`). No guard code was modified after `guards-frozen-v3`, and `experiments/summary/heldout_results.jsonl` was re-executed from a clean detached checkout of `guards-frozen-v3` (**held-out for guard logic after v3, mutators seen**).
 - **Changed `G4`–`G7` cells (`full_results_pre_fixup5.jsonl_INVALID` -> post-fixup5 `full_results.jsonl`):**
 
 | Guard | Crash Point | Drift Type | Old (`_pre_fixup5.jsonl_INVALID`) | New (`full_results.jsonl`) | Trials Changed |

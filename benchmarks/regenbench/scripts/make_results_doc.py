@@ -144,9 +144,42 @@ def main():
         heldout_section = f"""
 ---
 
-## 4. Held-Out Mutator Evaluation — Post-Freeze HEAD (`heldout_results.jsonl`: D1_new_*–D5_new_* + D6 at CP-B2)
+## 4. Held-Out Mutator Evaluation — Clean Checkout of `guards-frozen-v3` (held-out for guard logic after v3, mutators seen)
+
+Evaluated from a clean detached checkout of tag `guards-frozen-v3` (`c4a06aa`) -> `experiments/summary/heldout_results.jsonl`. *(Label: held-out for guard logic after v3, mutators seen.)*
 
 {df_to_md(hg)}
+"""
+
+    fwd_section = ""
+    fwd_path = summary_dir / "forwarding_arms_results.jsonl"
+    if fwd_path.exists():
+        fw_rows = [json.loads(line) for line in open(fwd_path, "r", encoding="utf-8") if line.strip()]
+        for fr in fw_rows:
+            fr["variant"] = get_variant(fr)
+            fr["dup"] = int(fr["target_outcome"] == "DUP")
+            fr["ok"] = int(fr["target_outcome"] == "OK")
+            fr["halt"] = int(str(fr["target_outcome"]).startswith("HALT"))
+            fr["lost"] = int(fr["target_outcome"] == "LOST")
+        fw_df = pd.DataFrame(fw_rows)
+        fw_g = fw_df.groupby(["guard_id", "drift_type", "variant"], as_index=False).agg(
+            trials=("run_id", "count"),
+            dup=("dup", "sum"),
+            ok=("ok", "sum"),
+            halt=("halt", "sum"),
+            lost=("lost", "sum"),
+        )
+        fwd_section = f"""
+---
+
+## 4c. Server-Key Forwarding Confound Controls (`G1-fwd`, `G2-fwd` at CP-B2; `G3a-fwd` NOT RUN)
+
+- **`G1-fwd` (`call4agents==0.7.2`):** Uses `@call4agents.effect(idempotent_for=3600.0)` and `call4agents.idempotency_key()` forwarded as `Idempotency-Key` -> converts unmutated `HALT-SAFE` trials to `OK`, while mutated trials remain `DUP` because `call4agents` hashes exact unnormalized arguments.
+- **`G2-fwd` (`agentraas==0.16.0`):** Uses `agentraas.local.exactly_once` with its documented `idempotency_key` parameter injection (`ar-...`). On `CP-B1` exception (`store.release`), retries deduplicate on the server (`OK`), while on `CP-B2` (`os._exit`), stale `_PENDING` SQLite rows raise `InFlightError` (`HALT-SAFE` on unmutated, `DUP` on mutated).
+- **`G3a-fwd` (`idempotent-tools==0.1.1`):** **NOT RUN** — installed `idempotent_tools/decorator.py` exposes no `idempotency_key()` accessor and pops caller `idempotency_key`.
+- **Isolating Comparison (`G4` vs `G6` at `CP-B2`):** Both forward keys to the same atomic server cache; `G6` (raw args hash) leaks `DUP` on 100% of mutated `D1, D2b, D3, D4, D5, D6`, whereas `G4` (normalized declared intent) gives `0 DUP` on `D1, D2b, D4, D5, D6` (`10 DUP / 10 OK` on `D3`).
+
+{df_to_md(fw_g)}
 """
 
     frozen_section = ""
@@ -199,7 +232,7 @@ All `G4`, `G5`, `G6`, and `G7` results recorded before Fix-up #5 — including `
 ## 5. Natural Drift (Mode M) and G8 Status
 - See `docs/MODE_M.md`, `docs/audit_sheet.csv` (100 blind pairs for human audit), `scripts/audit_agreement.py`, and `experiments/summary/mode_m_v4_pairs.jsonl` (`llama3.2:3b`) and `experiments/summary/mode_m_qwen3_0_6b_pairs.jsonl` (`qwen3:0.6b`). Paid frontier API checks remain `NOT RUN`.
 - `G8` (orchestration engine adapter): results remain `NOT VALIDATED`; see `experiments/summary/g8a_results.jsonl` and `experiments/summary/g8b_results.jsonl`.
-{heldout_section}{frozen_section}"""
+{heldout_section}{fwd_section}{frozen_section}"""
     out_doc.write_text(doc, encoding="utf-8")
     print(f"Generated {out_doc} ({len(doc.splitlines())} lines)")
 

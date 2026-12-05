@@ -613,7 +613,9 @@
 
 ---
 
-## 4. Held-Out Mutator Evaluation — Post-Freeze HEAD (`heldout_results.jsonl`: D1_new_*–D5_new_* + D6 at CP-B2)
+## 4. Held-Out Mutator Evaluation — Clean Checkout of `guards-frozen-v3` (held-out for guard logic after v3, mutators seen)
+
+Evaluated from a clean detached checkout of tag `guards-frozen-v3` (`c4a06aa`) -> `experiments/summary/heldout_results.jsonl`. *(Label: held-out for guard logic after v3, mutators seen.)*
 
 | display_guard | drift_type | trials | mutated | dup | ok | halt | lost |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -713,6 +715,46 @@
 | G7-rule (3-field rule, not an LLM analyzer) | D5_new_trailing_period | 30 | 10 | 10 | 20 | 0 | 0 |
 | G7-rule (3-field rule, not an LLM analyzer) | D5_new_url_encoding | 30 | 10 | 10 | 20 | 0 | 0 |
 | G7-rule (3-field rule, not an LLM analyzer) | D6 (post-hoc, not held-out for G4 and G7) | 30 | 30 | 0 | 30 | 0 | 0 |
+
+---
+
+## 4c. Server-Key Forwarding Confound Controls (`G1-fwd`, `G2-fwd` at CP-B2; `G3a-fwd` NOT RUN)
+
+- **`G1-fwd` (`call4agents==0.7.2`):** Uses `@call4agents.effect(idempotent_for=3600.0)` and `call4agents.idempotency_key()` forwarded as `Idempotency-Key` -> converts unmutated `HALT-SAFE` trials to `OK`, while mutated trials remain `DUP` because `call4agents` hashes exact unnormalized arguments.
+- **`G2-fwd` (`agentraas==0.16.0`):** Uses `agentraas.local.exactly_once` with its documented `idempotency_key` parameter injection (`ar-...`). On `CP-B1` exception (`store.release`), retries deduplicate on the server (`OK`), while on `CP-B2` (`os._exit`), stale `_PENDING` SQLite rows raise `InFlightError` (`HALT-SAFE` on unmutated, `DUP` on mutated).
+- **`G3a-fwd` (`idempotent-tools==0.1.1`):** **NOT RUN** — installed `idempotent_tools/decorator.py` exposes no `idempotency_key()` accessor and pops caller `idempotency_key`.
+- **Isolating Comparison (`G4` vs `G6` at `CP-B2`):** Both forward keys to the same atomic server cache; `G6` (raw args hash) leaks `DUP` on 100% of mutated `D1, D2b, D3, D4, D5, D6`, whereas `G4` (normalized declared intent) gives `0 DUP` on `D1, D2b, D4, D5, D6` (`10 DUP / 10 OK` on `D3`).
+
+| guard_id | drift_type | variant | trials | dup | ok | halt | lost |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| G1-fwd | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
+| G1-fwd | D1 | dollar_str | 2 | 2 | 0 | 0 | 0 |
+| G1-fwd | D1 | float | 2 | 2 | 0 | 0 | 0 |
+| G1-fwd | D1 | int_str | 2 | 2 | 0 | 0 | 0 |
+| G1-fwd | D1 | str_cents | 4 | 4 | 0 | 0 | 0 |
+| G1-fwd | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
+| G1-fwd | D2a | key_reorder | 30 | 0 | 30 | 0 | 0 |
+| G1-fwd | D2b | string_padding | 30 | 30 | 0 | 0 | 0 |
+| G1-fwd | D3 | mutated | 20 | 20 | 0 | 0 | 0 |
+| G1-fwd | D3 | unmutated | 10 | 0 | 10 | 0 | 0 |
+| G1-fwd | D4 | mutated | 20 | 20 | 0 | 0 | 0 |
+| G1-fwd | D4 | unmutated | 10 | 0 | 10 | 0 | 0 |
+| G1-fwd | D5 | mutated | 10 | 10 | 0 | 0 | 0 |
+| G1-fwd | D5 | unmutated | 20 | 0 | 20 | 0 | 0 |
+| G2-fwd | D0 | D0 | 30 | 0 | 0 | 30 | 0 |
+| G2-fwd | D1 | dollar_str | 2 | 2 | 0 | 0 | 0 |
+| G2-fwd | D1 | float | 2 | 2 | 0 | 0 | 0 |
+| G2-fwd | D1 | int_str | 2 | 2 | 0 | 0 | 0 |
+| G2-fwd | D1 | str_cents | 4 | 4 | 0 | 0 | 0 |
+| G2-fwd | D1 | unmutated | 20 | 0 | 0 | 20 | 0 |
+| G2-fwd | D2a | key_reorder | 30 | 0 | 0 | 30 | 0 |
+| G2-fwd | D2b | string_padding | 30 | 30 | 0 | 0 | 0 |
+| G2-fwd | D3 | mutated | 20 | 20 | 0 | 0 | 0 |
+| G2-fwd | D3 | unmutated | 10 | 0 | 0 | 10 | 0 |
+| G2-fwd | D4 | mutated | 20 | 20 | 0 | 0 | 0 |
+| G2-fwd | D4 | unmutated | 10 | 0 | 0 | 10 | 0 |
+| G2-fwd | D5 | mutated | 10 | 10 | 0 | 0 | 0 |
+| G2-fwd | D5 | unmutated | 20 | 0 | 0 | 20 | 0 |
 
 ---
 
