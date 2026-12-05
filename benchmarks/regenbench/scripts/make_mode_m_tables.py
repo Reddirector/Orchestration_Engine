@@ -73,58 +73,34 @@ def print_model_tables(model_name: str, pairs: list[dict]):
     ]
     groups = {}
     for p in pairs:
-        key = (p["style"], p["temp_label"], p["condition"])
+        key = (p["scenario"], p["style"], p["temp_label"], p["condition"])
         groups.setdefault(key, []).append(p)
 
-    print(f"### Natural Drift by Context — {model_name} (n={len(pairs)} pairs)")
+    print(f"### Natural Drift Per Scenario (No Pooled Wilson Intervals) — {model_name} (n={len(pairs)} pairs)")
     headers = [
-        "Model", "Style", "Temp", "Cond", "Total", "Usable", "NO_CALL", "WRONG_TOOL",
-        "Changed", "Rate (95% CI)", "S1 (Chg/Tot)", "S2 (Chg/Tot)", "S3 (Chg/Tot)",
-    ]
+        "Model", "Scenario", "Style", "Temp", "Cond", "Total", "Usable", "NO_CALL", "WRONG_TOOL",
+        "Changed", "Changed/Usable",
+    ] + primary_classes
     print("| " + " | ".join(headers) + " |")
     print("| " + " | ".join(["---"] * len(headers)) + " |")
 
-    for (style, temp_label, cond), p_list in groups.items():
-        tot = len(p_list)
-        usable_list = [p for p in p_list if p["is_usable"]]
-        usable = len(usable_list)
-        no_call = sum(1 for p in p_list if p["primary_class"] == "NO_CALL")
-        wrong_tool = sum(1 for p in p_list if p["primary_class"] == "WRONG_TOOL")
-        changed_list = [p for p in usable_list if p["is_changed"]]
-        changed = len(changed_list)
-
-        if usable == 0:
-            rate_str = "n/a"
-        elif changed == 0:
-            rate_str = f"0 of {usable}, upper bound ~{3.0/usable:.1%}"
-        else:
-            lo, hi = wilson_interval(changed, usable)
-            rate_str = f"{changed/usable:.1%} [{lo:.1%}, {hi:.1%}]"
-
-        sc_splits = {}
-        for sc in ["S1", "S2", "S3"]:
-            sc_usable = sum(1 for p in usable_list if p["scenario"] == sc)
-            sc_changed = sum(1 for p in changed_list if p["scenario"] == sc)
-            sc_splits[sc] = f"{sc_changed}/{sc_usable}"
-
-        row = [
-            model_name, style, temp_label, cond, str(tot), str(usable), str(no_call), str(wrong_tool),
-            str(changed), rate_str, sc_splits["S1"], sc_splits["S2"], sc_splits["S3"],
-        ]
-        print("| " + " | ".join(row) + " |")
-    print()
-
-    print(f"### Primary Class Breakdown — {model_name}")
-    class_headers = ["Model", "Style", "Temp", "Cond", "Usable"] + primary_classes
-    print("| " + " | ".join(class_headers) + " |")
-    print("| " + " | ".join(["---"] * len(class_headers)) + " |")
-
-    for (style, temp_label, cond), p_list in groups.items():
-        usable_list = [p for p in p_list if p["is_usable"]]
-        usable = len(usable_list)
-        counts = {cls: sum(1 for p in usable_list if p["primary_class"] == cls) for cls in primary_classes}
-        row = [model_name, style, temp_label, cond, str(usable)] + [str(counts[cls]) for cls in primary_classes]
-        print("| " + " | ".join(row) + " |")
+    for sc in ["S1", "S2", "S3"]:
+        for (psc, style, temp_label, cond), p_list in groups.items():
+            if psc != sc:
+                continue
+            tot = len(p_list)
+            usable_list = [p for p in p_list if p["is_usable"]]
+            usable = len(usable_list)
+            no_call = sum(1 for p in p_list if p["primary_class"] == "NO_CALL")
+            wrong_tool = sum(1 for p in p_list if p["primary_class"] == "WRONG_TOOL")
+            changed = sum(1 for p in usable_list if p["is_changed"])
+            rate_str = f"{changed}/{usable} ({changed/usable:.1%})" if usable else "0/0 (n/a)"
+            counts = {cls: sum(1 for p in usable_list if p["primary_class"] == cls) for cls in primary_classes}
+            row = [
+                model_name, sc, style, temp_label, cond, str(tot), str(usable), str(no_call), str(wrong_tool),
+                str(changed), rate_str,
+            ] + [str(counts[cls]) for cls in primary_classes]
+            print("| " + " | ".join(row) + " |")
     print()
 
 

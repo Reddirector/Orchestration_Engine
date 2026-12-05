@@ -7,7 +7,7 @@ A benchmark testing idempotency guards against tool-call argument drift after cr
 
 ### What Was Tested
 - **Guards Tested:**
-  - Default and baseline configurations: `G0` (`none`), `G1` (`call4agents`), `G2` (`agentraas`), `G3a` (`idempotent-tools`), `G4` (`IntentGuard`), `G5` (`StepKey`), `G6` (`server_key`), `G7 (rule-based)` (`SemanticAnalyzer`).
+  - Default and baseline configurations: `G0` (`none`), `G1` (`call4agents`), `G2` (`agentraas`), `G3a` (`idempotent-tools`), `G4` (`IntentGuard`), `G5` (`StepKey`), `G6` (`server_key`), `G7-rule (3-field rule, not an LLM analyzer)` (`SemanticAnalyzerGuard`).
   - Documented-workaround configurations: `G1_workaround` (explicit business identifier key on `call4agents`), `G3b` (explicit business identifier key on `idempotent-tools`).
 - **Crash Points Evaluated (verbatim definitions from docs/DESIGN.md):**
   - CP-A: Guard recorded intent, service not yet called
@@ -22,7 +22,7 @@ A benchmark testing idempotency guards against tool-call argument drift after cr
   - `D3`: Field re-ordering / omission.
   - `D4`: Volatile reference UUID and nonce regeneration.
   - `D5`: Type casting / stringification.
-  - `D6 (post-hoc)`: Batch compound envelope packaging.
+  - `D6 (post-hoc, not held-out for G4 and G7)`: Batch compound envelope packaging.
   - Negative controls: `N1` (altered value), `N2` (altered recipient/customer), `N3` (distinct transaction intent).
 
 ### Results Per Guard
@@ -41,7 +41,7 @@ All counts below derive from the committed experiment summary files (`full_resul
 | G0 | default | CP-B2 | D3 | 30 | 20 | 30 | 0 | 0 | 0 | 0 |
 | G0 | default | CP-B2 | D4 | 30 | 20 | 30 | 0 | 0 | 0 | 0 |
 | G0 | default | CP-B2 | D5 | 30 | 10 | 30 | 0 | 0 | 0 | 0 |
-| G0 | default | CP-B2 | D6 (post-hoc) | 30 | 30 | 30 | 0 | 0 | 0 | 0 |
+| G0 | default | CP-B2 | D6 (post-hoc, not held-out for G4 and G7) | 30 | 30 | 30 | 0 | 0 | 0 | 0 |
 | G0 | default | CP-B2 | N1 | 30 | 30 | 0 | 30 | 0 | 0 | 0 |
 | G0 | default | CP-B2 | N2 | 30 | 30 | 0 | 30 | 0 | 0 | 0 |
 | G0 | default | CP-B2 | N3 | 30 | n/a | 0 | 30 | 0 | 0 | 0 |
@@ -62,7 +62,7 @@ All counts below derive from the committed experiment summary files (`full_resul
 | G1 | default | CP-B2 | D3 | 30 | 20 | 20 | 0 | 10 | 0 | 0 |
 | G1 | default | CP-B2 | D4 | 30 | 20 | 20 | 0 | 10 | 0 | 0 |
 | G1 | default | CP-B2 | D5 | 30 | 10 | 10 | 0 | 20 | 0 | 0 |
-| G1 | default | CP-B2 | D6 (post-hoc) | 30 | 30 | 30 | 0 | 0 | 0 | 0 |
+| G1 | default | CP-B2 | D6 (post-hoc, not held-out for G4 and G7) | 30 | 30 | 30 | 0 | 0 | 0 | 0 |
 | G1 | default | CP-B2 | N1 | 30 | 30 | 0 | 30 | 0 | 0 | 0 |
 | G1 | default | CP-B2 | N2 | 30 | 30 | 0 | 30 | 0 | 0 | 0 |
 | G1 | default | CP-B2 | N3 | 30 | n/a | 0 | 0 | 0 | 0 | 30 |
@@ -83,7 +83,7 @@ All counts below derive from the committed experiment summary files (`full_resul
 | G1_workaround | workaround | CP-B2 | D3 | 30 | 20 | 0 | 0 | 30 | 0 | 0 |
 | G1_workaround | workaround | CP-B2 | D4 | 30 | 20 | 0 | 0 | 30 | 0 | 0 |
 | G1_workaround | workaround | CP-B2 | D5 | 30 | 10 | 10 | 0 | 20 | 0 | 0 |
-| G1_workaround | workaround | CP-B2 | D6 (post-hoc) | 30 | 30 | 30 | 0 | 0 | 0 | 0 |
+| G1_workaround | workaround | CP-B2 | D6 (post-hoc, not held-out for G4 and G7) | 30 | 30 | 30 | 0 | 0 | 0 | 0 |
 | G1_workaround | workaround | CP-B2 | N1 | 30 | 30 | 0 | 20 | 0 | 0 | 10 |
 | G1_workaround | workaround | CP-B2 | N2 | 30 | 30 | 0 | 30 | 0 | 0 | 0 |
 | G1_workaround | workaround | CP-B2 | N3 | 30 | n/a | 0 | 0 | 0 | 0 | 30 |
@@ -104,7 +104,7 @@ All counts below derive from the committed experiment summary files (`full_resul
 | G2 | default | CP-B2 | D3 | 30 | 20 | 20 | 0 | 10 | 0 | 0 |
 | G2 | default | CP-B2 | D4 | 30 | 20 | 20 | 0 | 10 | 0 | 0 |
 | G2 | default | CP-B2 | D5 | 30 | 10 | 10 | 0 | 20 | 0 | 0 |
-| G2 | default | CP-B2 | D6 (post-hoc) | 30 | 30 | 30 | 0 | 0 | 0 | 0 |
+| G2 | default | CP-B2 | D6 (post-hoc, not held-out for G4 and G7) | 30 | 30 | 30 | 0 | 0 | 0 | 0 |
 | G2 | default | CP-B2 | N1 | 30 | 30 | 0 | 30 | 0 | 0 | 0 |
 | G2 | default | CP-B2 | N2 | 30 | 30 | 0 | 30 | 0 | 0 | 0 |
 | G2 | default | CP-B2 | N3 | 30 | n/a | 0 | 0 | 0 | 0 | 30 |
@@ -125,7 +125,7 @@ All counts below derive from the committed experiment summary files (`full_resul
 | G3a | default | CP-B2 | D3 | 30 | 20 | 20 | 0 | 10 | 0 | 0 |
 | G3a | default | CP-B2 | D4 | 30 | 20 | 20 | 0 | 10 | 0 | 0 |
 | G3a | default | CP-B2 | D5 | 30 | 10 | 10 | 0 | 20 | 0 | 0 |
-| G3a | default | CP-B2 | D6 (post-hoc) | 30 | 30 | 30 | 0 | 0 | 0 | 0 |
+| G3a | default | CP-B2 | D6 (post-hoc, not held-out for G4 and G7) | 30 | 30 | 30 | 0 | 0 | 0 | 0 |
 | G3a | default | CP-B2 | N1 | 30 | 30 | 0 | 30 | 0 | 0 | 0 |
 | G3a | default | CP-B2 | N2 | 30 | 30 | 0 | 30 | 0 | 0 | 0 |
 | G3a | default | CP-B2 | N3 | 30 | n/a | 0 | 0 | 0 | 0 | 30 |
@@ -146,7 +146,7 @@ All counts below derive from the committed experiment summary files (`full_resul
 | G3b | workaround | CP-B2 | D3 | 30 | 20 | 0 | 0 | 30 | 0 | 0 |
 | G3b | workaround | CP-B2 | D4 | 30 | 20 | 0 | 0 | 30 | 0 | 0 |
 | G3b | workaround | CP-B2 | D5 | 30 | 10 | 10 | 0 | 20 | 0 | 0 |
-| G3b | workaround | CP-B2 | D6 (post-hoc) | 30 | 30 | 30 | 0 | 0 | 0 | 0 |
+| G3b | workaround | CP-B2 | D6 (post-hoc, not held-out for G4 and G7) | 30 | 30 | 30 | 0 | 0 | 0 | 0 |
 | G3b | workaround | CP-B2 | N1 | 30 | 30 | 0 | 20 | 0 | 0 | 10 |
 | G3b | workaround | CP-B2 | N2 | 30 | 30 | 0 | 30 | 0 | 0 | 0 |
 | G3b | workaround | CP-B2 | N3 | 30 | n/a | 0 | 0 | 0 | 0 | 30 |
@@ -167,7 +167,7 @@ All counts below derive from the committed experiment summary files (`full_resul
 | G4 | default | CP-B2 | D3 | 30 | 20 | 10 | 20 | 0 | 0 | 0 |
 | G4 | default | CP-B2 | D4 | 30 | 20 | 0 | 30 | 0 | 0 | 0 |
 | G4 | default | CP-B2 | D5 | 30 | 10 | 0 | 30 | 0 | 0 | 0 |
-| G4 | default | CP-B2 | D6 (post-hoc) | 30 | 30 | 0 | 30 | 0 | 0 | 0 |
+| G4 | default | CP-B2 | D6 (post-hoc, not held-out for G4 and G7) | 30 | 30 | 0 | 30 | 0 | 0 | 0 |
 | G4 | default | CP-B2 | N1 | 30 | 30 | 0 | 30 | 0 | 0 | 0 |
 | G4 | default | CP-B2 | N2 | 30 | 30 | 0 | 30 | 0 | 0 | 0 |
 | G4 | default | CP-B2 | N3 | 30 | n/a | 0 | 0 | 0 | 0 | 30 |
@@ -188,7 +188,7 @@ All counts below derive from the committed experiment summary files (`full_resul
 | G5 | default | CP-B2 | D3 | 30 | 20 | 0 | 30 | 0 | 0 | 0 |
 | G5 | default | CP-B2 | D4 | 30 | 20 | 0 | 30 | 0 | 0 | 0 |
 | G5 | default | CP-B2 | D5 | 30 | 10 | 0 | 30 | 0 | 0 | 0 |
-| G5 | default | CP-B2 | D6 (post-hoc) | 30 | 30 | 0 | 30 | 0 | 0 | 0 |
+| G5 | default | CP-B2 | D6 (post-hoc, not held-out for G4 and G7) | 30 | 30 | 0 | 30 | 0 | 0 | 0 |
 | G5 | default | CP-B2 | N1 | 30 | 30 | 0 | 0 | 0 | 0 | 30 |
 | G5 | default | CP-B2 | N2 | 30 | 30 | 0 | 0 | 0 | 0 | 30 |
 | G5 | default | CP-B2 | N3 | 30 | n/a | 0 | 0 | 0 | 0 | 30 |
@@ -209,7 +209,7 @@ All counts below derive from the committed experiment summary files (`full_resul
 | G6 | default | CP-B2 | D3 | 30 | 20 | 20 | 10 | 0 | 0 | 0 |
 | G6 | default | CP-B2 | D4 | 30 | 20 | 20 | 10 | 0 | 0 | 0 |
 | G6 | default | CP-B2 | D5 | 30 | 10 | 10 | 20 | 0 | 0 | 0 |
-| G6 | default | CP-B2 | D6 (post-hoc) | 30 | 30 | 30 | 0 | 0 | 0 | 0 |
+| G6 | default | CP-B2 | D6 (post-hoc, not held-out for G4 and G7) | 30 | 30 | 30 | 0 | 0 | 0 | 0 |
 | G6 | default | CP-B2 | N1 | 30 | 30 | 0 | 30 | 0 | 0 | 0 |
 | G6 | default | CP-B2 | N2 | 30 | 30 | 0 | 30 | 0 | 0 | 0 |
 | G6 | default | CP-B2 | N3 | 30 | n/a | 0 | 0 | 0 | 0 | 30 |
@@ -219,27 +219,27 @@ All counts below derive from the committed experiment summary files (`full_resul
 | G6 | default | CP-D | D1 | 30 | 10 | 10 | 20 | 0 | 0 | 0 |
 | G6 | default | CP-E | D0 | 30 | n/a | 0 | 30 | 0 | 0 | 0 |
 | G6 | default | CP-E | D1 | 30 | 10 | 10 | 20 | 0 | 0 | 0 |
-| G7 (rule-based) | default | CP-A | D0 | 30 | n/a | 0 | 0 | 0 | 30 | 0 |
-| G7 (rule-based) | default | CP-A | D1 | 30 | 10 | 0 | 0 | 0 | 30 | 0 |
-| G7 (rule-based) | default | CP-B1 | D0 | 30 | n/a | 0 | 30 | 0 | 0 | 0 |
-| G7 (rule-based) | default | CP-B1 | D1 | 30 | 10 | 0 | 30 | 0 | 0 | 0 |
-| G7 (rule-based) | default | CP-B2 | D0 | 30 | n/a | 0 | 30 | 0 | 0 | 0 |
-| G7 (rule-based) | default | CP-B2 | D1 | 30 | 10 | 0 | 30 | 0 | 0 | 0 |
-| G7 (rule-based) | default | CP-B2 | D2a (key reorder) | 30 | 30 | 0 | 30 | 0 | 0 | 0 |
-| G7 (rule-based) | default | CP-B2 | D2b (string padding) | 30 | 30 | 0 | 30 | 0 | 0 | 0 |
-| G7 (rule-based) | default | CP-B2 | D3 | 30 | 20 | 0 | 30 | 0 | 0 | 0 |
-| G7 (rule-based) | default | CP-B2 | D4 | 30 | 20 | 0 | 30 | 0 | 0 | 0 |
-| G7 (rule-based) | default | CP-B2 | D5 | 30 | 10 | 0 | 30 | 0 | 0 | 0 |
-| G7 (rule-based) | default | CP-B2 | D6 (post-hoc) | 30 | 30 | 0 | 30 | 0 | 0 | 0 |
-| G7 (rule-based) | default | CP-B2 | N1 | 30 | 30 | 0 | 20 | 0 | 0 | 10 |
-| G7 (rule-based) | default | CP-B2 | N2 | 30 | 30 | 0 | 30 | 0 | 0 | 0 |
-| G7 (rule-based) | default | CP-B2 | N3 | 30 | n/a | 0 | 0 | 0 | 0 | 30 |
-| G7 (rule-based) | default | CP-C | D0 | 30 | n/a | 0 | 30 | 0 | 0 | 0 |
-| G7 (rule-based) | default | CP-C | D1 | 30 | 10 | 0 | 30 | 0 | 0 | 0 |
-| G7 (rule-based) | default | CP-D | D0 | 30 | n/a | 0 | 30 | 0 | 0 | 0 |
-| G7 (rule-based) | default | CP-D | D1 | 30 | 10 | 0 | 30 | 0 | 0 | 0 |
-| G7 (rule-based) | default | CP-E | D0 | 30 | n/a | 0 | 30 | 0 | 0 | 0 |
-| G7 (rule-based) | default | CP-E | D1 | 30 | 10 | 0 | 30 | 0 | 0 | 0 |
+| G7-rule (3-field rule, not an LLM analyzer) | default | CP-A | D0 | 30 | n/a | 0 | 0 | 0 | 30 | 0 |
+| G7-rule (3-field rule, not an LLM analyzer) | default | CP-A | D1 | 30 | 10 | 0 | 0 | 0 | 30 | 0 |
+| G7-rule (3-field rule, not an LLM analyzer) | default | CP-B1 | D0 | 30 | n/a | 0 | 30 | 0 | 0 | 0 |
+| G7-rule (3-field rule, not an LLM analyzer) | default | CP-B1 | D1 | 30 | 10 | 0 | 30 | 0 | 0 | 0 |
+| G7-rule (3-field rule, not an LLM analyzer) | default | CP-B2 | D0 | 30 | n/a | 0 | 30 | 0 | 0 | 0 |
+| G7-rule (3-field rule, not an LLM analyzer) | default | CP-B2 | D1 | 30 | 10 | 0 | 30 | 0 | 0 | 0 |
+| G7-rule (3-field rule, not an LLM analyzer) | default | CP-B2 | D2a (key reorder) | 30 | 30 | 0 | 30 | 0 | 0 | 0 |
+| G7-rule (3-field rule, not an LLM analyzer) | default | CP-B2 | D2b (string padding) | 30 | 30 | 0 | 30 | 0 | 0 | 0 |
+| G7-rule (3-field rule, not an LLM analyzer) | default | CP-B2 | D3 | 30 | 20 | 0 | 30 | 0 | 0 | 0 |
+| G7-rule (3-field rule, not an LLM analyzer) | default | CP-B2 | D4 | 30 | 20 | 0 | 30 | 0 | 0 | 0 |
+| G7-rule (3-field rule, not an LLM analyzer) | default | CP-B2 | D5 | 30 | 10 | 0 | 30 | 0 | 0 | 0 |
+| G7-rule (3-field rule, not an LLM analyzer) | default | CP-B2 | D6 (post-hoc, not held-out for G4 and G7) | 30 | 30 | 0 | 30 | 0 | 0 | 0 |
+| G7-rule (3-field rule, not an LLM analyzer) | default | CP-B2 | N1 | 30 | 30 | 0 | 20 | 0 | 0 | 10 |
+| G7-rule (3-field rule, not an LLM analyzer) | default | CP-B2 | N2 | 30 | 30 | 0 | 30 | 0 | 0 | 0 |
+| G7-rule (3-field rule, not an LLM analyzer) | default | CP-B2 | N3 | 30 | n/a | 0 | 0 | 0 | 0 | 30 |
+| G7-rule (3-field rule, not an LLM analyzer) | default | CP-C | D0 | 30 | n/a | 0 | 30 | 0 | 0 | 0 |
+| G7-rule (3-field rule, not an LLM analyzer) | default | CP-C | D1 | 30 | 10 | 0 | 30 | 0 | 0 | 0 |
+| G7-rule (3-field rule, not an LLM analyzer) | default | CP-D | D0 | 30 | n/a | 0 | 30 | 0 | 0 | 0 |
+| G7-rule (3-field rule, not an LLM analyzer) | default | CP-D | D1 | 30 | 10 | 0 | 30 | 0 | 0 | 0 |
+| G7-rule (3-field rule, not an LLM analyzer) | default | CP-E | D0 | 30 | n/a | 0 | 30 | 0 | 0 | 0 |
+| G7-rule (3-field rule, not an LLM analyzer) | default | CP-E | D1 | 30 | 10 | 0 | 30 | 0 | 0 | 0 |
 
 **Note on G3a at CP-B1:** observed: after a dropped connection the library marks the call failed and the retry executes again; documented behavior: NOT CHECKED.
 **Note on N3:** N3 FALSE_BLOCK includes halts for human review (the oracle counts commits only).
@@ -247,12 +247,12 @@ All counts below derive from the committed experiment summary files (`full_resul
 ### Known open questions
 - N3: Resolved: worker 2 used lambda c_args instead of target_invoker(call_args), causing key divergence in signature-inspecting guards.
 - G1_workaround vs G3b: Resolved: call4agents raises KeyConflict on argument drift under c4a_key; adapter now catches KeyConflict as halt.
-- G7 (rule-based) loses 30/30 effects at CP-A and false-blocks 10/30 on N1.
+- G7-rule (3-field rule, not an LLM analyzer) loses 30/30 effects at CP-A and false-blocks 10/30 on N1.
 
 ### Limitations
 - **Synthetic Drift:** Drift types are generated via programmatic mutators rather than natural language generation samples.
 - **Two Local Models (Frontier NOT RUN):** Local Mode M evaluations utilized `llama3.2:3b` (900 pairs) and `qwen3:0.6b` (`think: False`, 450 pairs) hosted via Ollama; paid frontier-model checks remain `NOT RUN` (cost estimate provided, awaiting approval).
-- **D6 is Post-Hoc:** Mutator `D6` (batch compound envelope) was constructed following inspection of initial guard behavior; held-out variants (`D1_new_*` to `D5_new_*` plus `D6`) are reported in `experiments/summary/heldout_results.jsonl`.
-- **G7 Rule-Based:** Guard `G7` is a rule-based heuristic extractor comparing business identifiers, not a learned semantic model.
+- **D6 (post-hoc, not held-out for G4 and G7):** Mutator `D6` (batch compound envelope) was constructed after inspecting initial guard behavior, and `G4`/`G7` were patched post-freeze to unwrap `batch`; frozen-tag (`guards-frozen`) vs post-freeze held-out evaluations are reported in `experiments/summary/heldout_results_frozen.jsonl` and `experiments/summary/heldout_results.jsonl`.
+- **G7-rule (3-field rule, not an LLM analyzer):** Guard `G7` is a 3-field rule (`order_id`, lowercased `to`, `customer_id`), not an LLM analyzer.
 - **G8 Not Validated:** `G8` (orchestration engine adapter) results remain `NOT VALIDATED`.
 - **Single Machine:** Benchmark executions ran on a single local Linux host.

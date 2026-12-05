@@ -9,8 +9,8 @@ from regenbench.guards.base import Guard, HaltInfo
 
 class SemanticAnalyzerGuard(Guard):
     """
-    G7 ACRFence-style baseline: logs calls before execution and compares
-    restored tool calls with logged prior calls using semantic equivalence.
+    G7-rule (3-field rule, not an LLM analyzer): logs calls before execution and compares
+    restored tool calls with logged prior calls on order_id, to, or customer_id.
     """
 
     name: str = "G7_analyzer"

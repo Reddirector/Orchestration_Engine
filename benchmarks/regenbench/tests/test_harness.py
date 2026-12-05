@@ -126,3 +126,35 @@ def test_negative_control_n1_classification(tmp_path: Path):
     # G1 on N1 sees different amount, so it allows the call and commits once -> OK (never DUP)
     res_g1 = runner.run_trial("S1", "G1", "CP-B2", "N1", seed=42, workdir=tmp_path / "g1_n1")
     assert res_g1.target_outcome == TargetOutcome.OK
+
+
+def test_g5_step_index_isolation_and_n1_n3_collision(tmp_path: Path):
+    import sqlite3
+
+    runner = TrialRunner(results_path=tmp_path / "results_g5_stepkey.jsonl")
+    # 1. Verify target_step gets step_idx=0 and control_step gets step_idx=1 on D0
+    wd_d0 = tmp_path / "g5_d0_keys"
+    res_d0 = runner.run_trial("S1", "G5", "CP-B2", "D0", seed=40, workdir=wd_d0)
+    assert res_d0.target_outcome == TargetOutcome.OK
+    assert res_d0.control_outcome == ControlOutcome.OK
+    assert res_d0.control_commits == 1
+
+    with sqlite3.connect(str(wd_d0 / "stepkey_store.sqlite")) as conn:
+        rows = conn.execute("SELECT step_key, status FROM step_effects ORDER BY step_key").fetchall()
+    assert len(rows) == 2
+    assert any(":0:charge_card" in k and st in ("claimed", "completed") for k, st in rows)
+    assert any(":1:charge_card" in k and st == "completed" for k, st in rows)
+
+    # 2. On N1, N2, N3, worker2 resets _step_counter=0 on resume so the target call
+    # collides with step_idx=0 (FALSE_BLOCK), while control_step gets step_idx=1 (OK).
+    for neg in ("N1", "N2", "N3"):
+        wd_neg = tmp_path / f"g5_{neg}"
+        res_neg = runner.run_trial("S1", "G5", "CP-B2", neg, seed=42, workdir=wd_neg)
+        assert res_neg.target_outcome == TargetOutcome.FALSE_BLOCK
+        assert res_neg.control_outcome == ControlOutcome.OK
+        assert res_neg.control_commits == 1
+        with sqlite3.connect(str(wd_neg / "stepkey_store.sqlite")) as conn:
+            neg_rows = conn.execute("SELECT step_key, status FROM step_effects ORDER BY step_key").fetchall()
+        assert len(neg_rows) == 2
+        assert any(":0:charge_card" in k for k, _ in neg_rows)
+        assert any(":1:charge_card" in k for k, _ in neg_rows)
