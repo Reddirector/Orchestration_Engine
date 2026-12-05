@@ -606,7 +606,7 @@
 ---
 
 ## 5. Natural Drift (Mode M) and G8 Status
-- See `docs/MODE_M.md` and `experiments/summary/mode_m_v4_pairs.jsonl` (`llama3.2:3b`) and `experiments/summary/mode_m_qwen3_pairs.jsonl` (`qwen3:8b`). Paid frontier API checks remain `NOT RUN`.
+- See `docs/MODE_M.md` and `experiments/summary/mode_m_v4_pairs.jsonl` (`llama3.2:3b`) and `experiments/summary/mode_m_qwen3_0_6b_pairs.jsonl` (`qwen3:0.6b`). Paid frontier API checks remain `NOT RUN`.
 - `G8` (orchestration engine adapter): results remain `NOT VALIDATED`; see `experiments/summary/g8a_results.jsonl` and `experiments/summary/g8b_results.jsonl`.
 
 ---

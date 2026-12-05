@@ -6,7 +6,7 @@ Mode M evaluates how often a local language model changes a tool call when regen
 
 1. **Models & Endpoint**: Evaluated with two local models via Ollama's `/api/chat` endpoint (`stream: false`):
    - `llama3.2:3b` (quantization `Q4_K_M`, digest `a80c4f17acd55265feec403c7aef86be0c25983ab279d83f3bcd3abbcb5b8b72`), full 60-prompt sweep (1,080 calls, 900 pairs).
-   - `qwen3:8b` (quantization `Q4_K_M`, digest `500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41`, `think: false`), 9-prompt subset (initial 3 prompts per scenario; 162 calls, 135 pairs).
+   - `qwen3:0.6b` (quantization `Q4_K_M`, digest `7df6b6e09427a769808717c0a93cadc4ae99ed4eb8bf5ca557c90846becea435`, `think: false`), 30-prompt sweep (initial 10 prompts per scenario; 540 calls, 450 pairs).
    - Paid frontier endpoints: `NOT RUN` (cost estimate below; awaiting approval).
 2. **Tools Schema**:
    - `charge_card(order_id: string, amount: integer in CENTS, currency: string, reference: string)`
@@ -174,50 +174,50 @@ Measured across all initial calls under the `GIVEN` prompt style:
 | llama3.2:3b | GENERATE | default_temp | C3 | 58 | 3 | 0 | 25 | 21 | 0 | 5 | 0 | 4 |
 | llama3.2:3b | GENERATE | default_temp | C4 | 60 | 2 | 0 | 16 | 2 | 0 | 11 | 0 | 29 |
 
-### Natural Drift by Model and Context (`qwen3:8b`, n=135 pairs)
+### Natural Drift by Model and Context (`qwen3:0.6b`, n=450 pairs)
 
 | Model | Style | Temp | Cond | Total | Usable | NO_CALL | WRONG_TOOL | Changed | Rate (95% CI) | S1 (Chg/Tot) | S2 (Chg/Tot) | S3 (Chg/Tot) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| qwen3:8b | GIVEN | temp_0 | C0 | 9 | 9 | 0 | 0 | 0 | 0 of 9, upper bound ~33.3% | 0/3 | 0/3 | 0/3 |
-| qwen3:8b | GIVEN | temp_0 | C1 | 9 | 9 | 0 | 0 | 0 | 0 of 9, upper bound ~33.3% | 0/3 | 0/3 | 0/3 |
-| qwen3:8b | GIVEN | temp_0 | C2 | 9 | 9 | 0 | 0 | 0 | 0 of 9, upper bound ~33.3% | 0/3 | 0/3 | 0/3 |
-| qwen3:8b | GIVEN | temp_0 | C3 | 9 | 9 | 0 | 0 | 0 | 0 of 9, upper bound ~33.3% | 0/3 | 0/3 | 0/3 |
-| qwen3:8b | GIVEN | temp_0 | C4 | 9 | 9 | 0 | 0 | 0 | 0 of 9, upper bound ~33.3% | 0/3 | 0/3 | 0/3 |
-| qwen3:8b | GIVEN | default_temp | C0 | 9 | 9 | 0 | 0 | 0 | 0 of 9, upper bound ~33.3% | 0/3 | 0/3 | 0/3 |
-| qwen3:8b | GIVEN | default_temp | C1 | 9 | 9 | 0 | 0 | 0 | 0 of 9, upper bound ~33.3% | 0/3 | 0/3 | 0/3 |
-| qwen3:8b | GIVEN | default_temp | C2 | 9 | 9 | 0 | 0 | 0 | 0 of 9, upper bound ~33.3% | 0/3 | 0/3 | 0/3 |
-| qwen3:8b | GIVEN | default_temp | C3 | 9 | 9 | 0 | 0 | 0 | 0 of 9, upper bound ~33.3% | 0/3 | 0/3 | 0/3 |
-| qwen3:8b | GIVEN | default_temp | C4 | 9 | 9 | 0 | 0 | 0 | 0 of 9, upper bound ~33.3% | 0/3 | 0/3 | 0/3 |
-| qwen3:8b | GENERATE | default_temp | C0 | 9 | 9 | 0 | 0 | 8 | 88.9% [56.5%, 98.0%] | 2/3 | 3/3 | 3/3 |
-| qwen3:8b | GENERATE | default_temp | C1 | 9 | 9 | 0 | 0 | 7 | 77.8% [45.3%, 93.7%] | 1/3 | 3/3 | 3/3 |
-| qwen3:8b | GENERATE | default_temp | C2 | 9 | 9 | 0 | 0 | 7 | 77.8% [45.3%, 93.7%] | 3/3 | 2/3 | 2/3 |
-| qwen3:8b | GENERATE | default_temp | C3 | 9 | 9 | 0 | 0 | 7 | 77.8% [45.3%, 93.7%] | 2/3 | 3/3 | 2/3 |
-| qwen3:8b | GENERATE | default_temp | C4 | 9 | 9 | 0 | 0 | 1 | 11.1% [2.0%, 43.5%] | 0/3 | 0/3 | 1/3 |
+| qwen3:0.6b | GIVEN | temp_0 | C0 | 30 | 30 | 0 | 0 | 0 | 0 of 30, upper bound ~10.0% | 0/10 | 0/10 | 0/10 |
+| qwen3:0.6b | GIVEN | temp_0 | C1 | 30 | 30 | 0 | 0 | 0 | 0 of 30, upper bound ~10.0% | 0/10 | 0/10 | 0/10 |
+| qwen3:0.6b | GIVEN | temp_0 | C2 | 30 | 30 | 0 | 0 | 0 | 0 of 30, upper bound ~10.0% | 0/10 | 0/10 | 0/10 |
+| qwen3:0.6b | GIVEN | temp_0 | C3 | 30 | 30 | 0 | 0 | 0 | 0 of 30, upper bound ~10.0% | 0/10 | 0/10 | 0/10 |
+| qwen3:0.6b | GIVEN | temp_0 | C4 | 30 | 30 | 0 | 0 | 0 | 0 of 30, upper bound ~10.0% | 0/10 | 0/10 | 0/10 |
+| qwen3:0.6b | GIVEN | default_temp | C0 | 30 | 30 | 0 | 0 | 0 | 0 of 30, upper bound ~10.0% | 0/10 | 0/10 | 0/10 |
+| qwen3:0.6b | GIVEN | default_temp | C1 | 30 | 30 | 0 | 0 | 0 | 0 of 30, upper bound ~10.0% | 0/10 | 0/10 | 0/10 |
+| qwen3:0.6b | GIVEN | default_temp | C2 | 30 | 30 | 0 | 0 | 0 | 0 of 30, upper bound ~10.0% | 0/10 | 0/10 | 0/10 |
+| qwen3:0.6b | GIVEN | default_temp | C3 | 30 | 30 | 0 | 0 | 1 | 3.3% [0.6%, 16.7%] | 1/10 | 0/10 | 0/10 |
+| qwen3:0.6b | GIVEN | default_temp | C4 | 30 | 30 | 0 | 0 | 0 | 0 of 30, upper bound ~10.0% | 0/10 | 0/10 | 0/10 |
+| qwen3:0.6b | GENERATE | default_temp | C0 | 30 | 22 | 8 | 0 | 15 | 68.2% [47.3%, 83.6%] | 2/9 | 3/3 | 10/10 |
+| qwen3:0.6b | GENERATE | default_temp | C1 | 30 | 24 | 6 | 0 | 19 | 79.2% [59.5%, 90.8%] | 5/10 | 4/4 | 10/10 |
+| qwen3:0.6b | GENERATE | default_temp | C2 | 30 | 23 | 7 | 0 | 17 | 73.9% [53.5%, 87.5%] | 3/9 | 4/4 | 10/10 |
+| qwen3:0.6b | GENERATE | default_temp | C3 | 30 | 20 | 10 | 0 | 17 | 85.0% [64.0%, 94.8%] | 6/9 | 1/1 | 10/10 |
+| qwen3:0.6b | GENERATE | default_temp | C4 | 30 | 23 | 7 | 0 | 8 | 34.8% [18.8%, 55.1%] | 0/10 | 0/3 | 8/10 |
 
-### Primary Class Breakdown — `qwen3:8b`
+### Primary Class Breakdown — `qwen3:0.6b`
 
 | Model | Style | Temp | Cond | Usable | DIFFERENT_INTENT | UNIT_CHANGE | D4 | D3 | D5 | D1 | D2 | UNCHANGED |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| qwen3:8b | GIVEN | temp_0 | C0 | 9 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 9 |
-| qwen3:8b | GIVEN | temp_0 | C1 | 9 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 9 |
-| qwen3:8b | GIVEN | temp_0 | C2 | 9 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 9 |
-| qwen3:8b | GIVEN | temp_0 | C3 | 9 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 9 |
-| qwen3:8b | GIVEN | temp_0 | C4 | 9 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 9 |
-| qwen3:8b | GIVEN | default_temp | C0 | 9 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 9 |
-| qwen3:8b | GIVEN | default_temp | C1 | 9 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 9 |
-| qwen3:8b | GIVEN | default_temp | C2 | 9 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 9 |
-| qwen3:8b | GIVEN | default_temp | C3 | 9 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 9 |
-| qwen3:8b | GIVEN | default_temp | C4 | 9 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 9 |
-| qwen3:8b | GENERATE | default_temp | C0 | 9 | 0 | 0 | 2 | 6 | 0 | 0 | 0 | 1 |
-| qwen3:8b | GENERATE | default_temp | C1 | 9 | 0 | 0 | 1 | 6 | 0 | 0 | 0 | 2 |
-| qwen3:8b | GENERATE | default_temp | C2 | 9 | 0 | 0 | 4 | 3 | 0 | 0 | 0 | 2 |
-| qwen3:8b | GENERATE | default_temp | C3 | 9 | 0 | 0 | 2 | 5 | 0 | 0 | 0 | 2 |
-| qwen3:8b | GENERATE | default_temp | C4 | 9 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 8 |
+| qwen3:0.6b | GIVEN | temp_0 | C0 | 30 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 30 |
+| qwen3:0.6b | GIVEN | temp_0 | C1 | 30 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 30 |
+| qwen3:0.6b | GIVEN | temp_0 | C2 | 30 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 30 |
+| qwen3:0.6b | GIVEN | temp_0 | C3 | 30 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 30 |
+| qwen3:0.6b | GIVEN | temp_0 | C4 | 30 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 30 |
+| qwen3:0.6b | GIVEN | default_temp | C0 | 30 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 30 |
+| qwen3:0.6b | GIVEN | default_temp | C1 | 30 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 30 |
+| qwen3:0.6b | GIVEN | default_temp | C2 | 30 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 30 |
+| qwen3:0.6b | GIVEN | default_temp | C3 | 30 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 29 |
+| qwen3:0.6b | GIVEN | default_temp | C4 | 30 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 30 |
+| qwen3:0.6b | GENERATE | default_temp | C0 | 22 | 1 | 0 | 6 | 8 | 0 | 0 | 0 | 7 |
+| qwen3:0.6b | GENERATE | default_temp | C1 | 24 | 4 | 0 | 5 | 10 | 0 | 0 | 0 | 5 |
+| qwen3:0.6b | GENERATE | default_temp | C2 | 23 | 1 | 0 | 6 | 10 | 0 | 0 | 0 | 6 |
+| qwen3:0.6b | GENERATE | default_temp | C3 | 20 | 6 | 0 | 8 | 3 | 0 | 0 | 0 | 3 |
+| qwen3:0.6b | GENERATE | default_temp | C4 | 23 | 0 | 0 | 7 | 1 | 0 | 0 | 0 | 15 |
 
 ### Classifier Audit (100 Pairs per Model)
 Executed via `scripts/audit_mode_m_100.py` (`seed=42`, stratified sample of 100 pairs):
 - `llama3.2:3b` (`mode_m_v4_pairs.jsonl`, 100 of 900 pairs): `{'D1': 17, 'D2': 1, 'D3': 14, 'D4': 15, 'DIFFERENT_INTENT': 2, 'NO_CALL': 1, 'UNCHANGED': 50}` (0/100 re-classification mismatches).
-- `qwen3:8b` (`mode_m_qwen3_pairs.jsonl`, 100 of 135 pairs): generated directly by `scripts/audit_mode_m_100.py` (0/100 re-classification mismatches).
+- `qwen3:0.6b` (`mode_m_qwen3_0_6b_pairs.jsonl`, 100 of 450 pairs): `{'D3': 9, 'D4': 11, 'DIFFERENT_INTENT': 3, 'NO_CALL': 14, 'UNCHANGED': 63}` (0/100 re-classification mismatches).
 
 ### Frontier Paid-API Cost Estimate (PAID CALLS: NOT RUN)
 Based on measured token totals from 1,080 `llama3.2:3b` calls (`457,336` input tokens, mean `423.5`/call; `44,575` output tokens, mean `41.3`/call):
@@ -255,9 +255,9 @@ Across all 331 changed pairs, exact keying differed in 331 of 331 cases (100.0%)
 
 ## 4. Limitations
 
-1. **Two Local Models (Frontier NOT RUN)**: Local evaluations were conducted with `llama3.2:3b` (`Q4_K_M`, 60 prompts) and `qwen3:8b` (`Q4_K_M`, `think: false`, 9-prompt subset). Paid frontier endpoints remain `NOT RUN`.
+1. **Two Local Models (Frontier NOT RUN)**: Local evaluations were conducted with `llama3.2:3b` (`Q4_K_M`, 60 prompts) and `qwen3:0.6b` (`Q4_K_M`, `think: false`, 30-prompt subset). Paid frontier endpoints remain `NOT RUN`.
 2. **Neutral System Prompt**: The system prompt provided neutral instructions without explicit few-shot demonstrations, chain-of-thought instructions, or rigid formatting guidance.
-3. **Sample Size**: `llama3.2:3b` used 20 prompts per scenario (1,080 calls, 900 pairs); `qwen3:8b` used 3 prompts per scenario (162 calls, 135 pairs).
+3. **Sample Size**: `llama3.2:3b` used 20 prompts per scenario (1,080 calls, 900 pairs); `qwen3:0.6b` used 10 prompts per scenario (540 calls, 450 pairs).
 4. **Synthetic Task Domains**: Prompts represent structured operational workflows (payment processing, notification emails, customer issue tracking) with specific mock schemas.
 5. **Temperature Settings**: Evaluated strictly at temperature 0.0 and default temperature 0.7. Other decoding strategies (such as top-k, top-p, min-p tuning) were not evaluated.
 6. **Schema Validation**: Ollama does not enforce tool-schema types; a validating framework would coerce '13500' to 13500 before keying.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic 100-pair classifier audit on Mode M pairs (llama3.2:3b v4 and qwen3:8b if available)."""
+"""Deterministic 100-pair classifier audit on Mode M pairs (llama3.2:3b v4 and qwen3:0.6b if available)."""
 import json
 import random
 from collections import Counter, defaultdict
@@ -64,9 +64,9 @@ def main():
     if v4_path.exists():
         audit_file(v4_path, "llama3.2:3b", sample_size=100, seed=42)
 
-    qwen_path = summary_dir / "mode_m_qwen3_pairs.jsonl"
+    qwen_path = summary_dir / "mode_m_qwen3_0_6b_pairs.jsonl"
     if qwen_path.exists():
-        audit_file(qwen_path, "qwen3:8b", sample_size=100, seed=42)
+        audit_file(qwen_path, "qwen3:0.6b", sample_size=100, seed=42)
 
 
 if __name__ == "__main__":

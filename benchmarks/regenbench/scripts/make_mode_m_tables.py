@@ -137,7 +137,7 @@ def main():
     if not pairs_path.exists():
         pairs_path = summary_dir / "mode_m_v3_pairs.jsonl"
     v3_pairs_path = summary_dir / "mode_m_v3_pairs_INVALID.jsonl"
-    qwen_pairs_path = summary_dir / "mode_m_qwen3_pairs.jsonl"
+    qwen_pairs_path = summary_dir / "mode_m_qwen3_0_6b_pairs.jsonl"
 
     if not pairs_path.exists() or not calls_path.exists():
         print(f"Results files not found: {pairs_path} or {calls_path}")
@@ -148,7 +148,7 @@ def main():
     v3_pairs = load_jsonl(v3_pairs_path)
     qwen_pairs = load_jsonl(qwen_pairs_path)
 
-    print(f"Loaded {len(calls)} calls and {len(pairs)} v4 pairs (llama3.2:3b); {len(qwen_pairs)} pairs (qwen3:8b).\n")
+    print(f"Loaded {len(calls)} calls and {len(pairs)} v4 pairs (llama3.2:3b); {len(qwen_pairs)} pairs (qwen3:0.6b).\n")
 
     prompts = get_prompts()
     prompt_map = {(p["scenario"], idx % 20): p for idx, p in enumerate(prompts)}
@@ -186,7 +186,7 @@ def main():
 
     print_model_tables("llama3.2:3b", pairs)
     if qwen_pairs:
-        print_model_tables("qwen3:8b", qwen_pairs)
+        print_model_tables("qwen3:0.6b", qwen_pairs)
 
     # Guard Key Bridge Table on changed pairs (llama3.2:3b v4)
     print("### Guard Key Bridge Table (Changed Pairs, llama3.2:3b v4)")

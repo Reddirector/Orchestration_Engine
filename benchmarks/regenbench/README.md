@@ -251,7 +251,7 @@ All counts below derive from the committed experiment summary files (`full_resul
 
 ### Limitations
 - **Synthetic Drift:** Drift types are generated via programmatic mutators rather than natural language generation samples.
-- **Two Local Models (Frontier NOT RUN):** Local Mode M evaluations utilized `llama3.2:3b` (900 pairs) and `qwen3:8b` (`think: False`, 135 pairs) hosted via Ollama; paid frontier-model checks remain `NOT RUN` (cost estimate provided, awaiting approval).
+- **Two Local Models (Frontier NOT RUN):** Local Mode M evaluations utilized `llama3.2:3b` (900 pairs) and `qwen3:0.6b` (`think: False`, 450 pairs) hosted via Ollama; paid frontier-model checks remain `NOT RUN` (cost estimate provided, awaiting approval).
 - **D6 is Post-Hoc:** Mutator `D6` (batch compound envelope) was constructed following inspection of initial guard behavior; held-out variants (`D1_new_*` to `D5_new_*` plus `D6`) are reported in `experiments/summary/heldout_results.jsonl`.
 - **G7 Rule-Based:** Guard `G7` is a rule-based heuristic extractor comparing business identifiers, not a learned semantic model.
 - **G8 Not Validated:** `G8` (orchestration engine adapter) results remain `NOT VALIDATED`.

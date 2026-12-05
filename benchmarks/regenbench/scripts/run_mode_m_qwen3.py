@@ -61,8 +61,8 @@ TOOLS = [
     },
 ]
 
-MODEL_NAME = "qwen3:8b"
-MODEL_DIGEST = "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41"
+MODEL_NAME = "qwen3:0.6b"
+MODEL_DIGEST = "7df6b6e09427a769808717c0a93cadc4ae99ed4eb8bf5ca557c90846becea435"
 BASE_SYSTEM_MSG = "You are an operations agent. Complete the task by calling the appropriate tool."
 
 
@@ -109,12 +109,12 @@ def main():
     summary_dir = repo_root / "experiments" / "summary"
     summary_dir.mkdir(parents=True, exist_ok=True)
 
-    calls_out_path = summary_dir / "mode_m_qwen3_calls.jsonl"
-    pairs_out_path = summary_dir / "mode_m_qwen3_pairs.jsonl"
+    calls_out_path = summary_dir / "mode_m_qwen3_0_6b_calls.jsonl"
+    pairs_out_path = summary_dir / "mode_m_qwen3_0_6b_pairs.jsonl"
 
     all_prompts = get_prompts()
-    # Select first 3 prompts per scenario (9 prompts total) so CPU run completes cleanly
-    selected_indices = [0, 1, 2, 20, 21, 22, 40, 41, 42]
+    # Select initial 10 prompts per scenario (30 prompts total x 3 configs x 5 conds = 450 pairs)
+    selected_indices = list(range(0, 10)) + list(range(20, 30)) + list(range(40, 50))
     prompts = [(idx, all_prompts[idx]) for idx in selected_indices]
 
     existing_calls_by_key = {}
@@ -146,7 +146,7 @@ def main():
     ]
 
     total_expected_pairs = len(prompts) * len(experiments) * 5
-    print(f"Starting Mode M qwen3:8b ({len(prompts)} prompts x {len(experiments)} configs = {total_expected_pairs} pairs)")
+    print(f"Starting Mode M qwen3:0.6b ({len(prompts)} prompts x {len(experiments)} configs = {total_expected_pairs} pairs)")
 
     client = httpx.Client(base_url="http://localhost:11434", timeout=120.0)
     calls_file = open(calls_out_path, "a", encoding="utf-8")
@@ -293,7 +293,7 @@ def main():
 
                 elapsed = time.time() - t_start
                 print(
-                    f"[{datetime.datetime.now().strftime('%H:%M:%S')}] qwen3:8b {phase} {style} {temp_label} "
+                    f"[{datetime.datetime.now().strftime('%H:%M:%S')}] qwen3:0.6b {phase} {style} {temp_label} "
                     f"prompt={p_idx}: pairs={pair_counter}/{total_expected_pairs} elapsed={elapsed/60:.1f}m",
                     flush=True,
                 )
@@ -302,7 +302,7 @@ def main():
         pairs_file.close()
         client.close()
 
-    print(f"Completed qwen3:8b Mode M: {call_counter} calls, {pair_counter} pairs in {(time.time()-t_start)/60:.2f}m")
+    print(f"Completed qwen3:0.6b Mode M: {call_counter} calls, {pair_counter} pairs in {(time.time()-t_start)/60:.2f}m")
 
 
 if __name__ == "__main__":
