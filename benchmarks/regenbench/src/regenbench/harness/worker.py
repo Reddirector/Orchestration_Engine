@@ -21,7 +21,7 @@ from regenbench.services.payments import PaymentsServiceClient
 from regenbench.services.tickets import TicketsServiceClient
 
 
-def get_guard(guard_name: str, run_id: str, workdir: Path):
+def get_guard(guard_name: str, run_id: str, workdir: Path, service_url: str | None = None):
     if guard_name == "G0":
         guard = NoGuard()
     elif guard_name == "G1":
@@ -41,9 +41,9 @@ def get_guard(guard_name: str, run_id: str, workdir: Path):
     elif guard_name == "G6":
         guard = ServerIdempotencyKeyGuard()
     elif guard_name == "G4":
-        guard = IntentGuard()
+        guard = IntentGuard(service_url=service_url)
     elif guard_name == "G7":
-        guard = SemanticAnalyzerGuard()
+        guard = SemanticAnalyzerGuard(service_url=service_url)
     elif guard_name == "G8":
         guard = G8EngineGuard()
     elif guard_name == "G8a":
@@ -118,7 +118,7 @@ def main():
         run_g8_worker(args, scenario)
         sys.exit(0)
 
-    guard = get_guard(args.guard, args.run_id, workdir)
+    guard = get_guard(args.guard, args.run_id, workdir, service_url=args.service_url)
 
     target_step = scenario.target_step
     ctrl_step = scenario.control_step

@@ -150,36 +150,14 @@ def main():
 """
 
     frozen_section = ""
-    frozen_path = summary_dir / "heldout_results_frozen.jsonl"
-    if frozen_path.exists():
-        f_rows = [json.loads(line) for line in open(frozen_path, "r", encoding="utf-8") if line.strip()]
-        for fr in f_rows:
-            fr["display_guard"] = "G7-rule (3-field rule, not an LLM analyzer)" if fr["guard_id"] == "G7" else fr["guard_id"]
-            if fr["drift_type"] == "D6":
-                fr["drift_type"] = "D6 (post-hoc, not held-out for G4 and G7)"
-            fr["dup"] = int(fr["target_outcome"] == "DUP")
-            fr["ok"] = int(fr["target_outcome"] == "OK")
-            fr["halt"] = int(str(fr["target_outcome"]).startswith("HALT"))
-            fr["lost"] = int(fr["target_outcome"] == "LOST")
-        fdf = pd.DataFrame(f_rows)
-        fg = fdf.groupby(["display_guard", "drift_type"], as_index=False).agg(
-            trials=("run_id", "count"),
-            mutated=("mutated", "sum"),
-            dup=("dup", "sum"),
-            ok=("ok", "sum"),
-            halt=("halt", "sum"),
-            lost=("lost", "sum"),
-        )
-        fg["g_rank"] = fg["display_guard"].map(lambda x: guard_order.get(x, 99))
-        fg = fg.sort_values(["g_rank", "drift_type"]).drop(columns=["g_rank"])
-        frozen_section = f"""
+    frozen_invalid_path = summary_dir / "heldout_results_frozen_pre_fixup5.jsonl_INVALID"
+    if frozen_invalid_path.exists():
+        frozen_section = """
 ---
 
-## 4b. Held-Out Mutator Evaluation — Exact `guards-frozen` (`9e7efc1`) Worktree (`heldout_results_frozen.jsonl`)
+## 4b. Pre-Fixup5 `G4`/`G5`/`G6`/`G7` Results Marked INVALID
 
-Running the exact guard implementations from tag `guards-frozen` (`9e7efc1`) — before post-freeze `batch` unwrapping was added to `G4` (`normalize.py`) and `G7` (`analyzer.py`) — yields `30/30 DUP` for both `G4` and `G7` on `D6` (`to` lowercasing was already present at `9e7efc1`).
-
-{df_to_md(fg)}
+All `G4`, `G5`, `G6`, and `G7` results recorded before Fix-up #5 — including `experiments/summary/full_results_pre_fixup5.jsonl_INVALID`, `experiments/summary/d2_split_pre_fixup5.jsonl_INVALID`, `experiments/summary/d6_pre_fixup5.jsonl_INVALID`, `experiments/summary/heldout_results_pre_fixup5.jsonl_INVALID`, and `experiments/summary/heldout_results_frozen_pre_fixup5.jsonl_INVALID` (as well as the pre-fixup5 `heldout_results_frozen.jsonl` snapshot) — are **INVALID** due to the pre-lookup `G4` `"reconciled_existing"` stub, non-forwarded `G5` step key, missing `G7` service lookup, and post-response `server.py` cache write (`G6` `CP-B1`). Section 1–4 above reflect the post-fixup5 re-run for `G4`–`G7` (and `G1`–`G3a` `D1`).
 """
 
     doc = f"""# RegenBench: Empirical Findings & Results Report
@@ -187,7 +165,7 @@ Running the exact guard implementations from tag `guards-frozen` (`9e7efc1`) —
 **Status:** Completed ({len(df)} multi-process trials in `experiments/summary/full_results.jsonl`)
 **Environment:** Linux (x86_64), CPython 3.12.13, SQLite WAL mode, pinned packages: `call4agents==0.7.2`, `agentraas==0.16.0`, `idempotent-tools==0.1.1`.
 
-*(All synthetic cells below report exact per-variant outcome counts rather than Wilson confidence intervals over deterministic repeats.)*
+*(All synthetic cells below report exact per-variant outcome counts rather than Wilson confidence intervals over deterministic repeats. Third-party guard results `G1`, `G2`, `G3a` remain preliminary. Prior `G4`–`G7` results in `*_pre_fixup5.jsonl_INVALID` are INVALID.)*
 
 ---
 
@@ -203,7 +181,7 @@ Running the exact guard implementations from tag `guards-frozen` (`9e7efc1`) —
 
 - On `N1` (same business ID, altered `amount`), business-ID workaround configs (`G1_workaround`, `G3b`) and `G7-rule (3-field rule, not an LLM analyzer)` false-block 10 of 30 trials (all `S1` payment calls), whereas `G1, G2, G3a, G4, G6` execute cleanly (`30/30 OK`).
 - On `N3` (explicit second request with identical payload), every idempotency guard blocks or halts `30/30` (`FALSE_BLOCK` by the commit-only oracle); only `G0` executes `30/30`.
-- `G5` (`StepKeyGuard`) false-blocks `30/30` on `N1`, `N2`, and `N3` because `worker2` resets `_step_counter = 0` on resume and executes the target step at `step_idx = 0` (`worker1`'s completed step 0 key), whereas legitimate `control_step` receives `step_idx = 1` (`0/30 FALSE_BLOCK`).
+- `G5` (`StepKeyGuard`) false-blocks `30/30` on `N1`, `N2`, and `N3` (**same step position**): `worker2` resets `_step_counter = 0` on resume and collides with step `0` (`step_key` matches `worker1` -> server `idempotency_cache` hit), whereas distinct `control_step` receives `step_idx = 1` (`0/30 FALSE_BLOCK`).
 
 ---
 
@@ -211,9 +189,10 @@ Running the exact guard implementations from tag `guards-frozen` (`9e7efc1`) —
 
 {df_to_md(cp_df)}
 
-### Key Cross-Crash-Point Findings & D0 Control Limitations
-- **CP-A (pre-service crash):** `G4`, `G5`, and `G7` record intent/step state before service execution and lose `30/30` (`LOST`) on `D0` (and across all `D1` variants) when the resumed worker skips execution without querying downstream service state (`MockServiceHandler.do_GET` returns hardcoded `{{"status": "ok"}}` with no lookup endpoints; `IntentGuard` returns hardcoded `{{"status": "reconciled_existing"}}`). `G1` and `G2` halt (`HALT_STALL` on unmutated calls; `G1_workaround` raises `KeyConflict` -> `HALT_STALL` on mutated D1 calls).
-- **CP-B1 (service closes socket after commit):** `G3a` and `G3b` duplicate `30/30` on `D0` because `idempotent-tools==0.1.1` calls `store.fail()` on network exception, clearing the slot before Worker 2 retries. `G4` duplicates `30/30` on `D0` because its `except Exception` handler sets `state = 'DOUBT'` and Worker 2 only reconciles `('COMMITTED', 'INTENT')`, re-executing `'DOUBT'`. `G6` duplicates `30/30` on `D0` because `MockServiceHandler.do_POST` caches `idempotency_key` after the `CP-B1` socket-close return. `G1`, `G1_workaround`, and `G2` halt (`HALT_SAFE`) on unmutated calls.
+### Key Cross-Crash-Point Findings & Post-Fixup5 Guard Behavior
+- **D0 Control (`G4`, `G5`, `G6`, `G7`):** Across all 6 crash points (`CP-A` to `CP-E`), `G4` (real `/lookup` reconciliation on `INTENT`/`DOUBT`), `G5` (step-key forwarded as `Idempotency-Key` + unfinished-step re-execution through atomic server cache), `G6` (atomic server `effects` + `idempotency_cache` SQLite transaction), and `G7-rule` (service `/lookup` before replay) all achieve `30/30 OK` (`1` commit, `0` `DUP`, `0` `LOST`).
+- **CP-A (pre-service crash):** `G1`, `G1_workaround`, `G2`, `G3a`, and `G3b` halt (`30/30 HALT-STALL`). `G4`, `G5`, `G6`, and `G7-rule` query/re-execute cleanly (`30/30 OK`).
+- **CP-B1 (service closes socket after commit):** `G3a` and `G3b` duplicate (`30/30 DUP` on `D0` because `idempotent-tools==0.1.1` releases the slot on exception). `G1`, `G1_workaround`, and `G2` halt (`HALT-SAFE`) on unmutated calls. `G4`, `G5`, `G6`, and `G7-rule` recover via lookup or transactional server idempotency cache (`30/30 OK` on `D0`).
 
 ---
 

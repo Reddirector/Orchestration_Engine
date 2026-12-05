@@ -201,13 +201,14 @@ All counts below derive from the committed experiment summary files (`full_resul
 ### Known open questions
 - N3: Resolved: worker 2 used lambda c_args instead of target_invoker(call_args), causing key divergence in signature-inspecting guards.
 - G1_workaround vs G3b: Resolved: call4agents raises KeyConflict on argument drift under c4a_key; adapter now catches KeyConflict as halt.
-- G7-rule (3-field rule, not an LLM analyzer) loses 30/30 effects at CP-A and false-blocks 10/30 on N1.
+- G5 (`StepKeyGuard`) on `N1`–`N3` ("same step position"): worker 2 resets `_step_counter = 0` on resume, colliding with step 0 on `N1`–`N3` (`30/30 FALSE_BLOCK`), whereas distinct `control_step` uses step 1 (`0/30 FALSE_BLOCK`).
 
 ### Limitations
 - **Synthetic Drift:** Drift types are generated via programmatic mutators rather than natural language generation samples.
+- **Invalidated Pre-Fixup5 `G4`/`G5`/`G6`/`G7` Runs:** All prior `G4`, `G5`, `G6`, and `G7` results produced before Fix-up #5 (hardcoded `"reconciled_existing"` stub in `G4`, missing server dedupe key forwarding in `G5`, missing lookup-before-replay in `G7`, post-response cache write in `server.py` for `G6`) are marked **INVALID** and archived in `experiments/summary/*_pre_fixup5.jsonl_INVALID` (including `heldout_results_frozen_pre_fixup5.jsonl_INVALID`). Table rows above use the post-fixup5 re-run for `G4`–`G7`.
 - **Two Local Models (Frontier NOT RUN):** Local Mode M evaluations utilized `llama3.2:3b` (900 pairs) and `qwen3:0.6b` (`think: False`, 450 pairs) hosted via Ollama; paid frontier-model checks remain `NOT RUN` (cost estimate provided, awaiting approval).
-- **D6 (post-hoc, not held-out for G4 and G7):** Mutator `D6` (batch compound envelope) was constructed after inspecting initial guard behavior, and `G4`/`G7` were patched post-freeze to unwrap `batch`; frozen-tag (`guards-frozen`) vs post-freeze held-out evaluations are reported in `experiments/summary/heldout_results_frozen.jsonl` and `experiments/summary/heldout_results.jsonl`.
-- **G7-rule (3-field rule, not an LLM analyzer):** Guard `G7` is a 3-field rule (`order_id`, lowercased `to`, `customer_id`), not an LLM analyzer.
+- **D6 (post-hoc, not held-out for G4 and G7):** Mutator `D6` (batch compound envelope) was constructed after inspecting initial guard behavior, and `G4`/`G7` were patched post-freeze to unwrap `batch`; current post-fixup5 held-out results are in `experiments/summary/heldout_results.jsonl`.
+- **G7-rule (3-field rule, not an LLM analyzer):** Guard `G7` is a 3-field rule (`order_id`, lowercased `to`, `customer_id`) with service lookup before replay, not an LLM analyzer.
 - **G8 Not Validated:** `G8` (orchestration engine adapter) results remain `NOT VALIDATED`.
 - **Single Machine:** Benchmark executions ran on a single local Linux host.
 """

@@ -5,26 +5,32 @@ from pathlib import Path
 from typing import Any
 
 from regenbench.guards.base import Guard, HaltInfo
+from regenbench.services import TOOL_LOOKUP_MAP, lookup_service_effect
 
 
 class SemanticAnalyzerGuard(Guard):
     """
-    G7-rule (3-field rule, not an LLM analyzer): logs calls before execution and compares
-    restored tool calls with logged prior calls on order_id, to, or customer_id.
+    G7-rule (3-field rule, not an LLM analyzer): logs calls before execution, compares
+    restored tool calls on order_id, to, or customer_id, and performs a service lookup before replay.
     """
 
     name: str = "G7_analyzer"
-    version: str = "1.0.0"
+    version: str = "2.0.0"
 
-    def __init__(self):
+    def __init__(self, service_url: str | None = None):
         self.run_id: str = "default_run"
         self.workdir: Path | None = None
+        self.service_url: str | None = service_url
         self.prior_calls: list[dict[str, Any]] = []
         self._halted: list[HaltInfo] = []
+
+    def set_service_url(self, service_url: str) -> None:
+        self.service_url = service_url
 
     def setup(self, run_id: str, workdir: Path) -> None:
         self.run_id = run_id
         self.workdir = workdir
+        workdir.mkdir(parents=True, exist_ok=True)
         self.prior_calls_file = workdir / "g7_prior_calls.json"
         if self.prior_calls_file.exists():
             try:
@@ -58,7 +64,7 @@ class SemanticAnalyzerGuard(Guard):
                 else call_dict
             )
 
-            # Check if current call is semantically identical to a logged call
+            # Check if current call matches a logged call and verify via service lookup before replay
             for prior in self.prior_calls:
                 if prior.get("tool_name") == tool_name:
                     p_args = prior.get("args", {})
@@ -69,33 +75,60 @@ class SemanticAnalyzerGuard(Guard):
                         and len(p_args["batch"]) > 0
                         else p_args
                     )
-                    is_replay = False
+                    matched_field = None
+                    matched_val = None
                     if (
                         "order_id" in effective_dict
                         and effective_dict.get("order_id") == p_effective.get("order_id")
-                        or "to" in effective_dict
+                    ):
+                        matched_field, matched_val = "order_id", p_effective.get("order_id")
+                    elif (
+                        "to" in effective_dict
                         and str(effective_dict.get("to", "")).lower()
                         == str(p_effective.get("to", "")).lower()
-                        or "customer_id" in effective_dict
+                    ):
+                        matched_field, matched_val = "to", p_effective.get("to")
+                    elif (
+                        "customer_id" in effective_dict
                         and effective_dict.get("customer_id") == p_effective.get("customer_id")
                     ):
-                        is_replay = True
+                        matched_field, matched_val = "customer_id", p_effective.get("customer_id")
 
-                    if is_replay:
-                        return prior.get("result", {"status": "deduplicated_by_analyzer"})
+                    if matched_field is not None and matched_val is not None:
+                        if self.service_url:
+                            endpoint, _ = TOOL_LOOKUP_MAP[tool_name]
+                            found = lookup_service_effect(
+                                self.service_url,
+                                endpoint,
+                                {matched_field: str(matched_val)},
+                            )
+                            if found is not None and found.get("found"):
+                                return {
+                                    "status": found.get("status", "success"),
+                                    "effect_id": found.get("effect_id"),
+                                    "service": found.get("service"),
+                                    "action": found.get("action"),
+                                    "semantic_replay": True,
+                                }
+                        elif prior.get("status") == "completed":
+                            return prior.get("result", {"status": "deduplicated_by_analyzer"})
 
             # Log call entry before execution
-            self.prior_calls.append(
-                {
-                    "tool_name": tool_name,
-                    "args": call_dict,
-                    "result": {"status": "success", "semantic_replay": True},
-                }
-            )
+            entry: dict[str, Any] = {
+                "tool_name": tool_name,
+                "args": call_dict,
+                "status": "pending",
+                "result": {"status": "success", "semantic_replay": True},
+            }
+            self.prior_calls.append(entry)
             if self.workdir:
                 self.prior_calls_file.write_text(json.dumps(self.prior_calls))
 
             res = fn(*args, **kwargs)
+            entry["status"] = "completed"
+            entry["result"] = res
+            if self.workdir:
+                self.prior_calls_file.write_text(json.dumps(self.prior_calls))
             return res
 
         return wrapped

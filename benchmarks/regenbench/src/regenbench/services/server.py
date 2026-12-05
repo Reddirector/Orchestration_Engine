@@ -5,6 +5,7 @@ import time
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any
+from urllib.parse import parse_qs, urlparse
 
 from regenbench.core.ledger import EffectLedger
 
@@ -41,17 +42,6 @@ class MockServiceHandler(BaseHTTPRequestHandler):
 
         idempotency_key = self.headers.get("Idempotency-Key")
 
-        # G6 Server-side idempotency check
-        if idempotency_key and idempotency_key in self.server_idempotency_cache:
-            cached_resp = self.server_idempotency_cache[idempotency_key]
-            resp_bytes = json.dumps(cached_resp).encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(resp_bytes)))
-            self.end_headers()
-            self.wfile.write(resp_bytes)
-            return
-
         path = self.path
         if path.startswith("/payments/charge"):
             service = "payments"
@@ -70,7 +60,7 @@ class MockServiceHandler(BaseHTTPRequestHandler):
         if self.fault_config.delay_seconds > 0:
             time.sleep(self.fault_config.delay_seconds)
 
-        record = self.ledger.record_effect(
+        resp_payload, was_cached = self.ledger.record_effect_atomic(
             intent_id=intent_id,
             service=service,
             action=action,
@@ -78,7 +68,7 @@ class MockServiceHandler(BaseHTTPRequestHandler):
             idempotency_key=idempotency_key,
         )
 
-        if self.fault_config.crash_point == "CP-B1":
+        if not was_cached and self.fault_config.crash_point == "CP-B1":
             try:
                 self.connection.setsockopt(
                     socket.SOL_SOCKET, socket.SO_LINGER, b"\x01\x00\x00\x00\x00\x00\x00\x00"
@@ -88,15 +78,6 @@ class MockServiceHandler(BaseHTTPRequestHandler):
                 pass
             return
 
-        resp_payload = {
-            "status": "success",
-            "effect_id": record.id,
-            "service": record.service,
-            "action": record.action,
-        }
-        if idempotency_key:
-            self.server_idempotency_cache[idempotency_key] = resp_payload
-
         resp_bytes = json.dumps(resp_payload).encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
@@ -104,11 +85,47 @@ class MockServiceHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(resp_bytes)
 
-    def do_GET(self) -> None:
-        self.send_response(200)
+    def _send_json(self, status_code: int, payload: dict[str, Any]) -> None:
+        resp_bytes = json.dumps(payload).encode("utf-8")
+        self.send_response(status_code)
         self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(resp_bytes)))
         self.end_headers()
-        self.wfile.write(b'{"status": "ok"}')
+        self.wfile.write(resp_bytes)
+
+    def do_GET(self) -> None:
+        parsed = urlparse(self.path)
+        params = parse_qs(parsed.query)
+        service_map = {
+            "/payments/lookup": ("payments", ("idempotency_key", "order_id")),
+            "/email/lookup": ("email", ("idempotency_key", "to")),
+            "/tickets/lookup": ("tickets", ("idempotency_key", "external_ref", "customer_id")),
+        }
+        if parsed.path in service_map:
+            service, allowed_keys = service_map[parsed.path]
+            kwargs = {k: params[k][0] for k in allowed_keys if params.get(k)}
+            if not kwargs:
+                self._send_json(400, {"error": "Missing lookup query parameter"})
+                return
+            rec = self.ledger.lookup_effect(service, **kwargs)
+            if rec is None:
+                self._send_json(404, {"found": False})
+                return
+            self._send_json(
+                200,
+                {
+                    "found": True,
+                    "status": "success",
+                    "effect_id": rec.id,
+                    "service": rec.service,
+                    "action": rec.action,
+                    "idempotency_key": rec.idempotency_key,
+                    "payload": rec.payload,
+                },
+            )
+            return
+
+        self._send_json(200, {"status": "ok"})
 
 
 class MockServicesServer:

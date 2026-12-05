@@ -1,3 +1,4 @@
+import copy
 import functools
 import json
 import sqlite3
@@ -8,14 +9,30 @@ from typing import Any
 from regenbench.guards.base import Guard, HaltInfo
 
 
+def _with_idempotency_key(
+    args: tuple[Any, ...], kwargs: dict[str, Any], idem_key: str
+) -> tuple[tuple[Any, ...], dict[str, Any]]:
+    if kwargs:
+        new_kwargs = dict(kwargs)
+        new_kwargs["idempotency_key"] = idem_key
+        return args, new_kwargs
+    if args and isinstance(args[0], dict):
+        d = copy.deepcopy(args[0])
+        d["idempotency_key"] = idem_key
+        if "batch" in d and isinstance(d["batch"], list) and len(d["batch"]) > 0 and isinstance(d["batch"][0], dict):
+            d["batch"][0]["idempotency_key"] = idem_key
+        return (d, *args[1:]), kwargs
+    return args, kwargs
+
+
 class StepKeyGuard(Guard):
     """
     G5 StepKey: Keys solely by run_id + deterministic step index / tool name.
-    Ignores argument differences entirely. Slot claimed before execution.
+    Forwards step_key to the server as Idempotency-Key and re-executes unfinished steps.
     """
 
     name: str = "G5_stepkey"
-    version: str = "1.0.0"
+    version: str = "2.0.0"
 
     def __init__(self):
         self.run_id: str = "default_run"
@@ -26,6 +43,7 @@ class StepKeyGuard(Guard):
     def setup(self, run_id: str, workdir: Path) -> None:
         self.run_id = run_id
         self.workdir = workdir
+        workdir.mkdir(parents=True, exist_ok=True)
         self._step_counter = 0
         self.db_path = workdir / "stepkey_store.sqlite"
         with sqlite3.connect(str(self.db_path)) as conn:
@@ -57,10 +75,8 @@ class StepKeyGuard(Guard):
                     "SELECT status, result FROM step_effects WHERE step_key = ?", (step_key,)
                 )
                 row = cursor.fetchone()
-                if row and row[0] in ("claimed", "completed"):
-                    if row[1]:
-                        return json.loads(row[1])
-                    return {"status": "deduplicated_by_step"}
+                if row and row[0] == "completed" and row[1]:
+                    return json.loads(row[1])
 
                 conn.execute(
                     "INSERT OR REPLACE INTO step_effects (step_key, status, result) VALUES (?, ?, ?)",
@@ -68,7 +84,8 @@ class StepKeyGuard(Guard):
                 )
                 conn.commit()
 
-            res = fn(*args, **kwargs)
+            exec_args, exec_kwargs = _with_idempotency_key(args, kwargs, step_key)
+            res = fn(*exec_args, **exec_kwargs)
 
             with sqlite3.connect(str(self.db_path)) as conn:
                 conn.execute(

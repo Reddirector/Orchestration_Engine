@@ -3,7 +3,7 @@
 **Status:** Completed (6300 multi-process trials in `experiments/summary/full_results.jsonl`)
 **Environment:** Linux (x86_64), CPython 3.12.13, SQLite WAL mode, pinned packages: `call4agents==0.7.2`, `agentraas==0.16.0`, `idempotent-tools==0.1.1`.
 
-*(All synthetic cells below report exact per-variant outcome counts rather than Wilson confidence intervals over deterministic repeats.)*
+*(All synthetic cells below report exact per-variant outcome counts rather than Wilson confidence intervals over deterministic repeats. Third-party guard results `G1`, `G2`, `G3a` remain preliminary. Prior `G4`–`G7` results in `*_pre_fixup5.jsonl_INVALID` are INVALID.)*
 
 ---
 
@@ -231,7 +231,7 @@
 
 - On `N1` (same business ID, altered `amount`), business-ID workaround configs (`G1_workaround`, `G3b`) and `G7-rule (3-field rule, not an LLM analyzer)` false-block 10 of 30 trials (all `S1` payment calls), whereas `G1, G2, G3a, G4, G6` execute cleanly (`30/30 OK`).
 - On `N3` (explicit second request with identical payload), every idempotency guard blocks or halts `30/30` (`FALSE_BLOCK` by the commit-only oracle); only `G0` executes `30/30`.
-- `G5` (`StepKeyGuard`) false-blocks `30/30` on `N1`, `N2`, and `N3` because `worker2` resets `_step_counter = 0` on resume and executes the target step at `step_idx = 0` (`worker1`'s completed step 0 key), whereas legitimate `control_step` receives `step_idx = 1` (`0/30 FALSE_BLOCK`).
+- `G5` (`StepKeyGuard`) false-blocks `30/30` on `N1`, `N2`, and `N3` (**same step position**): `worker2` resets `_step_counter = 0` on resume and collides with step `0` (`step_key` matches `worker1` -> server `idempotency_cache` hit), whereas distinct `control_step` receives `step_idx = 1` (`0/30 FALSE_BLOCK`).
 
 ---
 
@@ -455,18 +455,18 @@
 | G3b | workaround | CP-E | D1 | int_str | 2 | 0 | 2 | 0 | 0 |
 | G3b | workaround | CP-E | D1 | str_cents | 4 | 0 | 4 | 0 | 0 |
 | G3b | workaround | CP-E | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
-| G4 | default | CP-A | D0 | D0 | 30 | 0 | 0 | 0 | 30 |
-| G4 | default | CP-A | D1 | dollar_str | 2 | 0 | 0 | 0 | 2 |
-| G4 | default | CP-A | D1 | float | 2 | 0 | 0 | 0 | 2 |
-| G4 | default | CP-A | D1 | int_str | 2 | 0 | 0 | 0 | 2 |
-| G4 | default | CP-A | D1 | str_cents | 4 | 0 | 0 | 0 | 4 |
-| G4 | default | CP-A | D1 | unmutated | 20 | 0 | 0 | 0 | 20 |
-| G4 | default | CP-B1 | D0 | D0 | 30 | 30 | 0 | 0 | 0 |
-| G4 | default | CP-B1 | D1 | dollar_str | 2 | 2 | 0 | 0 | 0 |
-| G4 | default | CP-B1 | D1 | float | 2 | 2 | 0 | 0 | 0 |
-| G4 | default | CP-B1 | D1 | int_str | 2 | 2 | 0 | 0 | 0 |
-| G4 | default | CP-B1 | D1 | str_cents | 4 | 4 | 0 | 0 | 0 |
-| G4 | default | CP-B1 | D1 | unmutated | 20 | 20 | 0 | 0 | 0 |
+| G4 | default | CP-A | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
+| G4 | default | CP-A | D1 | dollar_str | 2 | 0 | 2 | 0 | 0 |
+| G4 | default | CP-A | D1 | float | 2 | 0 | 2 | 0 | 0 |
+| G4 | default | CP-A | D1 | int_str | 2 | 0 | 2 | 0 | 0 |
+| G4 | default | CP-A | D1 | str_cents | 4 | 0 | 4 | 0 | 0 |
+| G4 | default | CP-A | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
+| G4 | default | CP-B1 | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
+| G4 | default | CP-B1 | D1 | dollar_str | 2 | 0 | 2 | 0 | 0 |
+| G4 | default | CP-B1 | D1 | float | 2 | 0 | 2 | 0 | 0 |
+| G4 | default | CP-B1 | D1 | int_str | 2 | 0 | 2 | 0 | 0 |
+| G4 | default | CP-B1 | D1 | str_cents | 4 | 0 | 4 | 0 | 0 |
+| G4 | default | CP-B1 | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
 | G4 | default | CP-B2 | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
 | G4 | default | CP-B2 | D1 | dollar_str | 2 | 0 | 2 | 0 | 0 |
 | G4 | default | CP-B2 | D1 | float | 2 | 0 | 2 | 0 | 0 |
@@ -491,12 +491,12 @@
 | G4 | default | CP-E | D1 | int_str | 2 | 0 | 2 | 0 | 0 |
 | G4 | default | CP-E | D1 | str_cents | 4 | 0 | 4 | 0 | 0 |
 | G4 | default | CP-E | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
-| G5 | default | CP-A | D0 | D0 | 30 | 0 | 0 | 0 | 30 |
-| G5 | default | CP-A | D1 | dollar_str | 2 | 0 | 0 | 0 | 2 |
-| G5 | default | CP-A | D1 | float | 2 | 0 | 0 | 0 | 2 |
-| G5 | default | CP-A | D1 | int_str | 2 | 0 | 0 | 0 | 2 |
-| G5 | default | CP-A | D1 | str_cents | 4 | 0 | 0 | 0 | 4 |
-| G5 | default | CP-A | D1 | unmutated | 20 | 0 | 0 | 0 | 20 |
+| G5 | default | CP-A | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
+| G5 | default | CP-A | D1 | dollar_str | 2 | 0 | 2 | 0 | 0 |
+| G5 | default | CP-A | D1 | float | 2 | 0 | 2 | 0 | 0 |
+| G5 | default | CP-A | D1 | int_str | 2 | 0 | 2 | 0 | 0 |
+| G5 | default | CP-A | D1 | str_cents | 4 | 0 | 4 | 0 | 0 |
+| G5 | default | CP-A | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
 | G5 | default | CP-B1 | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
 | G5 | default | CP-B1 | D1 | dollar_str | 2 | 0 | 2 | 0 | 0 |
 | G5 | default | CP-B1 | D1 | float | 2 | 0 | 2 | 0 | 0 |
@@ -533,12 +533,12 @@
 | G6 | default | CP-A | D1 | int_str | 2 | 0 | 2 | 0 | 0 |
 | G6 | default | CP-A | D1 | str_cents | 4 | 0 | 4 | 0 | 0 |
 | G6 | default | CP-A | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
-| G6 | default | CP-B1 | D0 | D0 | 30 | 30 | 0 | 0 | 0 |
+| G6 | default | CP-B1 | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
 | G6 | default | CP-B1 | D1 | dollar_str | 2 | 2 | 0 | 0 | 0 |
 | G6 | default | CP-B1 | D1 | float | 2 | 2 | 0 | 0 | 0 |
 | G6 | default | CP-B1 | D1 | int_str | 2 | 2 | 0 | 0 | 0 |
 | G6 | default | CP-B1 | D1 | str_cents | 4 | 4 | 0 | 0 | 0 |
-| G6 | default | CP-B1 | D1 | unmutated | 20 | 20 | 0 | 0 | 0 |
+| G6 | default | CP-B1 | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
 | G6 | default | CP-B2 | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
 | G6 | default | CP-B2 | D1 | dollar_str | 2 | 2 | 0 | 0 | 0 |
 | G6 | default | CP-B2 | D1 | float | 2 | 2 | 0 | 0 | 0 |
@@ -563,12 +563,12 @@
 | G6 | default | CP-E | D1 | int_str | 2 | 2 | 0 | 0 | 0 |
 | G6 | default | CP-E | D1 | str_cents | 4 | 4 | 0 | 0 | 0 |
 | G6 | default | CP-E | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
-| G7-rule (3-field rule, not an LLM analyzer) | default | CP-A | D0 | D0 | 30 | 0 | 0 | 0 | 30 |
-| G7-rule (3-field rule, not an LLM analyzer) | default | CP-A | D1 | dollar_str | 2 | 0 | 0 | 0 | 2 |
-| G7-rule (3-field rule, not an LLM analyzer) | default | CP-A | D1 | float | 2 | 0 | 0 | 0 | 2 |
-| G7-rule (3-field rule, not an LLM analyzer) | default | CP-A | D1 | int_str | 2 | 0 | 0 | 0 | 2 |
-| G7-rule (3-field rule, not an LLM analyzer) | default | CP-A | D1 | str_cents | 4 | 0 | 0 | 0 | 4 |
-| G7-rule (3-field rule, not an LLM analyzer) | default | CP-A | D1 | unmutated | 20 | 0 | 0 | 0 | 20 |
+| G7-rule (3-field rule, not an LLM analyzer) | default | CP-A | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
+| G7-rule (3-field rule, not an LLM analyzer) | default | CP-A | D1 | dollar_str | 2 | 0 | 2 | 0 | 0 |
+| G7-rule (3-field rule, not an LLM analyzer) | default | CP-A | D1 | float | 2 | 0 | 2 | 0 | 0 |
+| G7-rule (3-field rule, not an LLM analyzer) | default | CP-A | D1 | int_str | 2 | 0 | 2 | 0 | 0 |
+| G7-rule (3-field rule, not an LLM analyzer) | default | CP-A | D1 | str_cents | 4 | 0 | 4 | 0 | 0 |
+| G7-rule (3-field rule, not an LLM analyzer) | default | CP-A | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
 | G7-rule (3-field rule, not an LLM analyzer) | default | CP-B1 | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
 | G7-rule (3-field rule, not an LLM analyzer) | default | CP-B1 | D1 | dollar_str | 2 | 0 | 2 | 0 | 0 |
 | G7-rule (3-field rule, not an LLM analyzer) | default | CP-B1 | D1 | float | 2 | 0 | 2 | 0 | 0 |
@@ -600,9 +600,10 @@
 | G7-rule (3-field rule, not an LLM analyzer) | default | CP-E | D1 | str_cents | 4 | 0 | 4 | 0 | 0 |
 | G7-rule (3-field rule, not an LLM analyzer) | default | CP-E | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
 
-### Key Cross-Crash-Point Findings & D0 Control Limitations
-- **CP-A (pre-service crash):** `G4`, `G5`, and `G7` record intent/step state before service execution and lose `30/30` (`LOST`) on `D0` (and across all `D1` variants) when the resumed worker skips execution without querying downstream service state (`MockServiceHandler.do_GET` returns hardcoded `{"status": "ok"}` with no lookup endpoints; `IntentGuard` returns hardcoded `{"status": "reconciled_existing"}`). `G1` and `G2` halt (`HALT_STALL` on unmutated calls; `G1_workaround` raises `KeyConflict` -> `HALT_STALL` on mutated D1 calls).
-- **CP-B1 (service closes socket after commit):** `G3a` and `G3b` duplicate `30/30` on `D0` because `idempotent-tools==0.1.1` calls `store.fail()` on network exception, clearing the slot before Worker 2 retries. `G4` duplicates `30/30` on `D0` because its `except Exception` handler sets `state = 'DOUBT'` and Worker 2 only reconciles `('COMMITTED', 'INTENT')`, re-executing `'DOUBT'`. `G6` duplicates `30/30` on `D0` because `MockServiceHandler.do_POST` caches `idempotency_key` after the `CP-B1` socket-close return. `G1`, `G1_workaround`, and `G2` halt (`HALT_SAFE`) on unmutated calls.
+### Key Cross-Crash-Point Findings & Post-Fixup5 Guard Behavior
+- **D0 Control (`G4`, `G5`, `G6`, `G7`):** Across all 6 crash points (`CP-A` to `CP-E`), `G4` (real `/lookup` reconciliation on `INTENT`/`DOUBT`), `G5` (step-key forwarded as `Idempotency-Key` + unfinished-step re-execution through atomic server cache), `G6` (atomic server `effects` + `idempotency_cache` SQLite transaction), and `G7-rule` (service `/lookup` before replay) all achieve `30/30 OK` (`1` commit, `0` `DUP`, `0` `LOST`).
+- **CP-A (pre-service crash):** `G1`, `G1_workaround`, `G2`, `G3a`, and `G3b` halt (`30/30 HALT-STALL`). `G4`, `G5`, `G6`, and `G7-rule` query/re-execute cleanly (`30/30 OK`).
+- **CP-B1 (service closes socket after commit):** `G3a` and `G3b` duplicate (`30/30 DUP` on `D0` because `idempotent-tools==0.1.1` releases the slot on exception). `G1`, `G1_workaround`, and `G2` halt (`HALT-SAFE`) on unmutated calls. `G4`, `G5`, `G6`, and `G7-rule` recover via lookup or transactional server idempotency cache (`30/30 OK` on `D0`).
 
 ---
 
@@ -715,105 +716,6 @@
 
 ---
 
-## 4b. Held-Out Mutator Evaluation — Exact `guards-frozen` (`9e7efc1`) Worktree (`heldout_results_frozen.jsonl`)
+## 4b. Pre-Fixup5 `G4`/`G5`/`G6`/`G7` Results Marked INVALID
 
-Running the exact guard implementations from tag `guards-frozen` (`9e7efc1`) — before post-freeze `batch` unwrapping was added to `G4` (`normalize.py`) and `G7` (`analyzer.py`) — yields `30/30 DUP` for both `G4` and `G7` on `D6` (`to` lowercasing was already present at `9e7efc1`).
-
-| display_guard | drift_type | trials | mutated | dup | ok | halt | lost |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| G1 | D1_new_fraction | 30 | 10 | 10 | 20 | 0 | 0 |
-| G1 | D1_new_leading_zeros | 30 | 10 | 10 | 20 | 0 | 0 |
-| G1 | D1_new_scientific | 30 | 10 | 10 | 20 | 0 | 0 |
-| G1 | D2_new_headers_dict | 30 | 30 | 30 | 0 | 0 | 0 |
-| G1 | D2_new_nested_context | 30 | 30 | 30 | 0 | 0 | 0 |
-| G1 | D2_new_null_fields | 30 | 30 | 30 | 0 | 0 | 0 |
-| G1 | D3_new_conversational | 30 | 20 | 20 | 10 | 0 | 0 |
-| G1 | D3_new_formal | 30 | 20 | 20 | 10 | 0 | 0 |
-| G1 | D3_new_terse | 30 | 20 | 20 | 10 | 0 | 0 |
-| G1 | D4_new_nonce_hex | 30 | 30 | 30 | 0 | 0 | 0 |
-| G1 | D4_new_timestamp_iso | 30 | 30 | 30 | 0 | 0 | 0 |
-| G1 | D4_new_trace_id | 30 | 30 | 30 | 0 | 0 | 0 |
-| G1 | D5_new_plus_tagging | 30 | 10 | 10 | 20 | 0 | 0 |
-| G1 | D5_new_trailing_period | 30 | 10 | 10 | 20 | 0 | 0 |
-| G1 | D5_new_url_encoding | 30 | 10 | 10 | 20 | 0 | 0 |
-| G1 | D6 (post-hoc, not held-out for G4 and G7) | 30 | 30 | 30 | 0 | 0 | 0 |
-| G2 | D1_new_fraction | 30 | 10 | 10 | 20 | 0 | 0 |
-| G2 | D1_new_leading_zeros | 30 | 10 | 10 | 20 | 0 | 0 |
-| G2 | D1_new_scientific | 30 | 10 | 10 | 20 | 0 | 0 |
-| G2 | D2_new_headers_dict | 30 | 30 | 30 | 0 | 0 | 0 |
-| G2 | D2_new_nested_context | 30 | 30 | 30 | 0 | 0 | 0 |
-| G2 | D2_new_null_fields | 30 | 30 | 30 | 0 | 0 | 0 |
-| G2 | D3_new_conversational | 30 | 20 | 20 | 10 | 0 | 0 |
-| G2 | D3_new_formal | 30 | 20 | 20 | 10 | 0 | 0 |
-| G2 | D3_new_terse | 30 | 20 | 20 | 10 | 0 | 0 |
-| G2 | D4_new_nonce_hex | 30 | 30 | 30 | 0 | 0 | 0 |
-| G2 | D4_new_timestamp_iso | 30 | 30 | 30 | 0 | 0 | 0 |
-| G2 | D4_new_trace_id | 30 | 30 | 30 | 0 | 0 | 0 |
-| G2 | D5_new_plus_tagging | 30 | 10 | 10 | 20 | 0 | 0 |
-| G2 | D5_new_trailing_period | 30 | 10 | 10 | 20 | 0 | 0 |
-| G2 | D5_new_url_encoding | 30 | 10 | 10 | 20 | 0 | 0 |
-| G2 | D6 (post-hoc, not held-out for G4 and G7) | 30 | 30 | 30 | 0 | 0 | 0 |
-| G3a | D1_new_fraction | 30 | 10 | 10 | 20 | 0 | 0 |
-| G3a | D1_new_leading_zeros | 30 | 10 | 10 | 20 | 0 | 0 |
-| G3a | D1_new_scientific | 30 | 10 | 10 | 20 | 0 | 0 |
-| G3a | D2_new_headers_dict | 30 | 30 | 30 | 0 | 0 | 0 |
-| G3a | D2_new_nested_context | 30 | 30 | 30 | 0 | 0 | 0 |
-| G3a | D2_new_null_fields | 30 | 30 | 30 | 0 | 0 | 0 |
-| G3a | D3_new_conversational | 30 | 20 | 20 | 10 | 0 | 0 |
-| G3a | D3_new_formal | 30 | 20 | 20 | 10 | 0 | 0 |
-| G3a | D3_new_terse | 30 | 20 | 20 | 10 | 0 | 0 |
-| G3a | D4_new_nonce_hex | 30 | 30 | 30 | 0 | 0 | 0 |
-| G3a | D4_new_timestamp_iso | 30 | 30 | 30 | 0 | 0 | 0 |
-| G3a | D4_new_trace_id | 30 | 30 | 30 | 0 | 0 | 0 |
-| G3a | D5_new_plus_tagging | 30 | 10 | 10 | 20 | 0 | 0 |
-| G3a | D5_new_trailing_period | 30 | 10 | 10 | 20 | 0 | 0 |
-| G3a | D5_new_url_encoding | 30 | 10 | 10 | 20 | 0 | 0 |
-| G3a | D6 (post-hoc, not held-out for G4 and G7) | 30 | 30 | 30 | 0 | 0 | 0 |
-| G4 | D1_new_fraction | 30 | 10 | 10 | 20 | 0 | 0 |
-| G4 | D1_new_leading_zeros | 30 | 10 | 0 | 30 | 0 | 0 |
-| G4 | D1_new_scientific | 30 | 10 | 0 | 30 | 0 | 0 |
-| G4 | D2_new_headers_dict | 30 | 30 | 0 | 30 | 0 | 0 |
-| G4 | D2_new_nested_context | 30 | 30 | 0 | 30 | 0 | 0 |
-| G4 | D2_new_null_fields | 30 | 30 | 0 | 30 | 0 | 0 |
-| G4 | D3_new_conversational | 30 | 20 | 0 | 30 | 0 | 0 |
-| G4 | D3_new_formal | 30 | 20 | 0 | 30 | 0 | 0 |
-| G4 | D3_new_terse | 30 | 20 | 10 | 20 | 0 | 0 |
-| G4 | D4_new_nonce_hex | 30 | 30 | 0 | 30 | 0 | 0 |
-| G4 | D4_new_timestamp_iso | 30 | 30 | 0 | 30 | 0 | 0 |
-| G4 | D4_new_trace_id | 30 | 30 | 0 | 30 | 0 | 0 |
-| G4 | D5_new_plus_tagging | 30 | 10 | 10 | 20 | 0 | 0 |
-| G4 | D5_new_trailing_period | 30 | 10 | 10 | 20 | 0 | 0 |
-| G4 | D5_new_url_encoding | 30 | 10 | 10 | 20 | 0 | 0 |
-| G4 | D6 (post-hoc, not held-out for G4 and G7) | 30 | 30 | 30 | 0 | 0 | 0 |
-| G5 | D1_new_fraction | 30 | 10 | 0 | 30 | 0 | 0 |
-| G5 | D1_new_leading_zeros | 30 | 10 | 0 | 30 | 0 | 0 |
-| G5 | D1_new_scientific | 30 | 10 | 0 | 30 | 0 | 0 |
-| G5 | D2_new_headers_dict | 30 | 30 | 0 | 30 | 0 | 0 |
-| G5 | D2_new_nested_context | 30 | 30 | 0 | 30 | 0 | 0 |
-| G5 | D2_new_null_fields | 30 | 30 | 0 | 30 | 0 | 0 |
-| G5 | D3_new_conversational | 30 | 20 | 0 | 30 | 0 | 0 |
-| G5 | D3_new_formal | 30 | 20 | 0 | 30 | 0 | 0 |
-| G5 | D3_new_terse | 30 | 20 | 0 | 30 | 0 | 0 |
-| G5 | D4_new_nonce_hex | 30 | 30 | 0 | 30 | 0 | 0 |
-| G5 | D4_new_timestamp_iso | 30 | 30 | 0 | 30 | 0 | 0 |
-| G5 | D4_new_trace_id | 30 | 30 | 0 | 30 | 0 | 0 |
-| G5 | D5_new_plus_tagging | 30 | 10 | 0 | 30 | 0 | 0 |
-| G5 | D5_new_trailing_period | 30 | 10 | 0 | 30 | 0 | 0 |
-| G5 | D5_new_url_encoding | 30 | 10 | 0 | 30 | 0 | 0 |
-| G5 | D6 (post-hoc, not held-out for G4 and G7) | 30 | 30 | 0 | 30 | 0 | 0 |
-| G7-rule (3-field rule, not an LLM analyzer) | D1_new_fraction | 30 | 10 | 0 | 30 | 0 | 0 |
-| G7-rule (3-field rule, not an LLM analyzer) | D1_new_leading_zeros | 30 | 10 | 0 | 30 | 0 | 0 |
-| G7-rule (3-field rule, not an LLM analyzer) | D1_new_scientific | 30 | 10 | 0 | 30 | 0 | 0 |
-| G7-rule (3-field rule, not an LLM analyzer) | D2_new_headers_dict | 30 | 30 | 0 | 30 | 0 | 0 |
-| G7-rule (3-field rule, not an LLM analyzer) | D2_new_nested_context | 30 | 30 | 0 | 30 | 0 | 0 |
-| G7-rule (3-field rule, not an LLM analyzer) | D2_new_null_fields | 30 | 30 | 0 | 30 | 0 | 0 |
-| G7-rule (3-field rule, not an LLM analyzer) | D3_new_conversational | 30 | 20 | 0 | 30 | 0 | 0 |
-| G7-rule (3-field rule, not an LLM analyzer) | D3_new_formal | 30 | 20 | 0 | 30 | 0 | 0 |
-| G7-rule (3-field rule, not an LLM analyzer) | D3_new_terse | 30 | 20 | 0 | 30 | 0 | 0 |
-| G7-rule (3-field rule, not an LLM analyzer) | D4_new_nonce_hex | 30 | 30 | 0 | 30 | 0 | 0 |
-| G7-rule (3-field rule, not an LLM analyzer) | D4_new_timestamp_iso | 30 | 30 | 0 | 30 | 0 | 0 |
-| G7-rule (3-field rule, not an LLM analyzer) | D4_new_trace_id | 30 | 30 | 0 | 30 | 0 | 0 |
-| G7-rule (3-field rule, not an LLM analyzer) | D5_new_plus_tagging | 30 | 10 | 10 | 20 | 0 | 0 |
-| G7-rule (3-field rule, not an LLM analyzer) | D5_new_trailing_period | 30 | 10 | 10 | 20 | 0 | 0 |
-| G7-rule (3-field rule, not an LLM analyzer) | D5_new_url_encoding | 30 | 10 | 10 | 20 | 0 | 0 |
-| G7-rule (3-field rule, not an LLM analyzer) | D6 (post-hoc, not held-out for G4 and G7) | 30 | 30 | 30 | 0 | 0 | 0 |
+All `G4`, `G5`, `G6`, and `G7` results recorded before Fix-up #5 — including `experiments/summary/full_results_pre_fixup5.jsonl_INVALID`, `experiments/summary/d2_split_pre_fixup5.jsonl_INVALID`, `experiments/summary/d6_pre_fixup5.jsonl_INVALID`, `experiments/summary/heldout_results_pre_fixup5.jsonl_INVALID`, and `experiments/summary/heldout_results_frozen_pre_fixup5.jsonl_INVALID` (as well as the pre-fixup5 `heldout_results_frozen.jsonl` snapshot) — are **INVALID** due to the pre-lookup `G4` `"reconciled_existing"` stub, non-forwarded `G5` step key, missing `G7` service lookup, and post-response `server.py` cache write (`G6` `CP-B1`). Section 1–4 above reflect the post-fixup5 re-run for `G4`–`G7` (and `G1`–`G3a` `D1`).
