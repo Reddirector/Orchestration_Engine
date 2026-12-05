@@ -103,6 +103,7 @@ def generate_table(records: list[dict]) -> str:
     df_cells = pd.DataFrame(cells)
 
     guard_order = {
+        "G0": 0,
         "G1": 1,
         "G1_workaround": 2,
         "G2": 3,
@@ -110,7 +111,8 @@ def generate_table(records: list[dict]) -> str:
         "G3b": 5,
         "G4": 6,
         "G5": 7,
-        "G7 (rule-based)": 8,
+        "G6": 8,
+        "G7 (rule-based)": 9,
     }
     cp_order = {"CP-A": 0, "CP-B1": 1, "CP-B2": 2, "CP-C": 3, "CP-D": 4, "CP-E": 5}
     dt_order = {
@@ -170,8 +172,8 @@ A benchmark testing idempotency guards against tool-call argument drift after cr
 
 ### What Was Tested
 - **Guards Tested:**
-  - Default configurations: `G1` (`call4agents`), `G2` (`agentraas`), `G3a` (`idempotent-tools`), `G4` (`IntentGuard`), `G5` (`StepKey`), `G7 (rule-based)` (`SemanticAnalyzer`).
-  - Workaround configurations: `G1_workaround` (explicit business identifier key on `call4agents`), `G3b` (explicit business identifier key on `idempotent-tools`).
+  - Default and baseline configurations: `G0` (`none`), `G1` (`call4agents`), `G2` (`agentraas`), `G3a` (`idempotent-tools`), `G4` (`IntentGuard`), `G5` (`StepKey`), `G6` (`server_key`), `G7 (rule-based)` (`SemanticAnalyzer`).
+  - Documented-workaround configurations: `G1_workaround` (explicit business identifier key on `call4agents`), `G3b` (explicit business identifier key on `idempotent-tools`).
 - **Crash Points Evaluated (verbatim definitions from docs/DESIGN.md):**
   - CP-A: Guard recorded intent, service not yet called
   - CP-B: Service committed, response lost or worker killed before it arrives (CP-B1 service side closes socket; CP-B2 worker side hard exit)
@@ -203,10 +205,10 @@ All counts below derive from the committed experiment summary files (`full_resul
 
 ### Limitations
 - **Synthetic Drift:** Drift types are generated via programmatic mutators rather than natural language generation samples.
-- **One Local Model:** Automated local evaluations utilized a single small model (`llama3.2:3b`) hosted via Ollama.
-- **D6 is Post-Hoc:** Mutator `D6` (batch compound envelope) was constructed following inspection of initial guard behavior.
+- **Two Local Models (Frontier NOT RUN):** Local Mode M evaluations utilized `llama3.2:3b` (900 pairs) and `qwen3:8b` (`think: False`, 135 pairs) hosted via Ollama; paid frontier-model checks remain `NOT RUN` (cost estimate provided, awaiting approval).
+- **D6 is Post-Hoc:** Mutator `D6` (batch compound envelope) was constructed following inspection of initial guard behavior; held-out variants (`D1_new_*` to `D5_new_*` plus `D6`) are reported in `experiments/summary/heldout_results.jsonl`.
 - **G7 Rule-Based:** Guard `G7` is a rule-based heuristic extractor comparing business identifiers, not a learned semantic model.
-- **G8 and Mode M Not Validated:** `G8` (orchestration engine adapter) results remain NOT VALIDATED; Mode M results remain NOT VALIDATED (prompt design artifact: fields missing from prompts, unit mismatch, pairs compare generator args instead of model outputs). No claim is made about the drift rate of real models.
+- **G8 Not Validated:** `G8` (orchestration engine adapter) results remain `NOT VALIDATED`.
 - **Single Machine:** Benchmark executions ran on a single local Linux host.
 """
     return content

@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+
 from regenbench.drift.natural_classifier import NaturalDriftClassifier
 
 

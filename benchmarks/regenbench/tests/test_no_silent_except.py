@@ -85,7 +85,6 @@ def test_no_unallowlisted_silent_except():
                 if is_silent:
                     site_key = f"{rel_path}:{node.lineno}"
                     exc_type = ast.unparse(node.type) if node.type else "bare"
-                    line_src = lines[node.lineno - 1].strip() if node.lineno <= len(lines) else ""
                     body_src = "; ".join(lines[b.lineno - 1].strip() for b in node.body if b.lineno <= len(lines))
 
                     status = "ALLOWLISTED" if site_key in allowlist else "UNALLOWLISTED"

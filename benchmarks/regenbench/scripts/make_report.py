@@ -2,7 +2,6 @@
 import datetime
 import hashlib
 import subprocess
-import sys
 from pathlib import Path
 
 

@@ -27,8 +27,11 @@ def check_a(repo_root: Path, summary_dir: Path, config_path: Path) -> tuple[bool
             expected_cells.add((g, "CP-B2", n))
 
     # Workaround guards
-    for g in cfg["workaround_guards"]:
-        for d in cfg["workaround_drifts"]:
+    for g in cfg.get("workaround_guards", []):
+        for cp in cfg.get("workaround_crash_points", []):
+            for d in cfg.get("core_drifts", []):
+                expected_cells.add((g, cp, d))
+        for d in cfg.get("workaround_drifts", []):
             expected_cells.add((g, "CP-B2", d))
 
     expected_cell_count = len(expected_cells)
@@ -70,6 +73,7 @@ def check_a(repo_root: Path, summary_dir: Path, config_path: Path) -> tuple[bool
             return False, f"Cell {cell} has {count} rows != expected {expected_rows_per_cell}"
 
     # Check d2_split_results.jsonl
+    expected_d2_rows = sum(1 for _, cp, d in expected_cells if d in ("D2a", "D2b")) * expected_rows_per_cell
     d2_path = summary_dir / "d2_split_results.jsonl"
     if d2_path.exists():
         d2_ids = set()
@@ -80,10 +84,11 @@ def check_a(repo_root: Path, summary_dir: Path, config_path: Path) -> tuple[bool
                     if rid in d2_ids:
                         return False, f"Duplicate run_id {rid} in d2_split_results.jsonl"
                     d2_ids.add(rid)
-        if len(d2_ids) != 360:
-            return False, f"d2_split_results.jsonl row count {len(d2_ids)} != 360"
+        if len(d2_ids) != expected_d2_rows:
+            return False, f"d2_split_results.jsonl row count {len(d2_ids)} != {expected_d2_rows}"
 
     # Check d6_results.jsonl
+    expected_d6_rows = sum(1 for _, cp, d in expected_cells if d == "D6") * expected_rows_per_cell
     d6_path = summary_dir / "d6_results.jsonl"
     if d6_path.exists():
         d6_ids = set()
@@ -94,10 +99,10 @@ def check_a(repo_root: Path, summary_dir: Path, config_path: Path) -> tuple[bool
                     if rid in d6_ids:
                         return False, f"Duplicate run_id {rid} in d6_results.jsonl"
                     d6_ids.add(rid)
-        if len(d6_ids) != 180:
-            return False, f"d6_results.jsonl row count {len(d6_ids)} != 180"
+        if len(d6_ids) != expected_d6_rows:
+            return False, f"d6_results.jsonl row count {len(d6_ids)} != {expected_d6_rows}"
 
-    return True, f"132 cells, {expected_total_rows} total rows, all run_ids unique"
+    return True, f"{expected_cell_count} cells, {expected_total_rows} total rows, all run_ids unique"
 
 
 def check_b(repo_root: Path, summary_dir: Path) -> tuple[bool, str]:

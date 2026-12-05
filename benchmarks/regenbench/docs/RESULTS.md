@@ -1,55 +1,713 @@
 # RegenBench: Empirical Findings & Results Report
 
-**Status:** Completed  
-**Date:** 2026-11-14  
+**Status:** Completed (6300 multi-process trials in `experiments/summary/full_results.jsonl`)
 **Environment:** Linux (x86_64), CPython 3.12.13, SQLite WAL mode, pinned packages: `call4agents==0.7.2`, `agentraas==0.16.0`, `idempotent-tools==0.1.1`.
 
----
-
-## 1. Executive Summary
-
-RegenBench measured whether once-only tool-call idempotency guards prevent duplicate side effects when crashed or retried LLMs regenerate slightly drifted tool-call arguments.
-Across 1,260 multi-process trials (with real `os._exit` worker kills and an out-of-band SQLite effect ledger), the findings show:
-
-1. **Exact-argument guards fail consistently under drift (H1 supported):**  
-   All three third-party guards in their default configurations (`call4agents`, `agentraas`, `idempotent-tools`):
-   - Safely prevented duplicates under **D0 (exact replay)**: 0.0% leak rate (`DUP / trials`).
-   - Leaked duplicates on **D1 (numeric format)**: **33.3%** leak rate.
-   - Leaked duplicates on **D2 (structural noise / extra fields)**: **100.0%** leak rate.
-   - Leaked duplicates on **D3 (free-text paraphrase)**: **66.7%** leak rate.
-   - Leaked duplicates on **D4 (volatile reference UUIDs / nonces)**: **66.7%** leak rate.
-   - Leaked duplicates on **D5 (encoding / casing aliases)**: **33.3%** leak rate.
-
-2. **StepKey (`G5`) trades duplicates for false blocks and lost effects:**  
-   StepKey observed 0 duplicates across `D0` and `D1`. Across the full matrix of 450 trials in `full_results.jsonl`, G5 yielded 0 DUP, 300 OK, 60 LOST (all at CP-A due to premature step completion claims), and 90 FALSE_BLOCK (all at CP-B2 across negative controls N1, N2, and N3 because distinct requests sharing the step position are collapsed).
-
-3. **IntentGuard (`G4`) cuts duplicates deterministically (H3 supported):**  
-   IntentGuard reduced duplicates to zero across `D0`, `D1`, `D2`, `D4`, and `D5` (0.0% leak rate). On unconstrained free-text email bodies (`D3`), it showed an expected tradeoff (33.3% leak) where business intent cannot be unambiguously extracted from raw arbitrary prose without an explicit intent token.
+*(All synthetic cells below report exact per-variant outcome counts rather than Wilson confidence intervals over deterministic repeats.)*
 
 ---
 
-## 2. Full Matrix Results (CP-B2, Seeds = 10 per cell)
+## 1. Per-Variant Outcomes at CP-B2 (Default and Documented-Workaround Configs)
 
-| Guard | Strategy | D0 (Exact) | D1 (Num) | D2 (Noise) | D3 (Text) | D4 (UUID) | D5 (Case) |
-|---|---|---|---|---|---|---|---|
-| **G0 (None)** | Baseline | 100% | 100% | 100% | 100% | 100% | 100% |
-| **G1 (`call4agents`)** | Exact Args | **0.0%** | **33.3%** | **100.0%** | **66.7%** | **66.7%** | **33.3%** |
-| **G2 (`agentraas`)** | Exact Args | **0.0%** | **33.3%** | **100.0%** | **66.7%** | **66.7%** | **33.3%** |
-| **G3a (`idempotent-tools`)** | Exact Args | **0.0%** | **33.3%** | **100.0%** | **66.7%** | **66.7%** | **33.3%** |
-| **G5 (StepKey)** | Run + Step Index | Outcomes: 450 trials in full matrix, 0 DUP, 300 OK, 60 LOST (all at CP-A), 90 FALSE_BLOCK (N1-N3 at CP-B2). |
-| **G4 (IntentGuard)** | Intent Key | **0.0%** | **0.0%** | **0.0%** | **33.3%** | **0.0%** | **0.0%** |
-| **G7 (rule-based)** | Semantic | **0.0%** | **0.0%** | **0.0%** | **0.0%** | **0.0%** | **0.0%** |
-
-*(95% Wilson Confidence Intervals: for 0/30 cells, upper bound is 0.1000; for 10/30 cells, CI is [0.1923, 0.5122]; for 20/30 cells, CI is [0.4878, 0.8077]; for 30/30 cells, CI is [0.8865, 1.0000]).*
-
-### G5 Outcome Breakdown and CP-A Lost Effects Note
-- **CP-B2 (Post-commit worker crash):** Across D0 to D5, G5 achieves 0 duplicate side effects (0 DUP, 120 OK) because step indexes match sequentially. However, on negative controls (N1, N2, N3), G5 yields a 100% false-block rate (90 FALSE_BLOCK out of 90 trials) because distinct business requests sharing the same step position are unconditionally collapsed.
-- **CP-A (Pre-service crash):** When the crash occurs after intent recording but before the service call is made, G5 suffers 100% lost effects (60 LOST out of 60 trials on D0 and D1). The resumed worker finds the step index already claimed in the step database, assumes completion, and skips execution without the effect ever reaching the downstream service.
-
+| display_guard | config | drift_type | variant | trials | dup | ok | halt | lost | false_block |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| G0 | default | D0 | D0 | 30 | 30 | 0 | 0 | 0 | 0 |
+| G0 | default | D1 | dollar_str | 2 | 2 | 0 | 0 | 0 | 0 |
+| G0 | default | D1 | float | 2 | 2 | 0 | 0 | 0 | 0 |
+| G0 | default | D1 | int_str | 2 | 2 | 0 | 0 | 0 | 0 |
+| G0 | default | D1 | str_cents | 4 | 4 | 0 | 0 | 0 | 0 |
+| G0 | default | D1 | unmutated | 20 | 20 | 0 | 0 | 0 | 0 |
+| G0 | default | D2a | key_reorder | 30 | 30 | 0 | 0 | 0 | 0 |
+| G0 | default | D2b | string_padding | 30 | 30 | 0 | 0 | 0 | 0 |
+| G0 | default | D3 | mutated | 20 | 20 | 0 | 0 | 0 | 0 |
+| G0 | default | D3 | unmutated | 10 | 10 | 0 | 0 | 0 | 0 |
+| G0 | default | D4 | mutated | 20 | 20 | 0 | 0 | 0 | 0 |
+| G0 | default | D4 | unmutated | 10 | 10 | 0 | 0 | 0 | 0 |
+| G0 | default | D5 | mutated | 10 | 10 | 0 | 0 | 0 | 0 |
+| G0 | default | D5 | unmutated | 20 | 20 | 0 | 0 | 0 | 0 |
+| G0 | default | D6 | batch_envelope | 30 | 30 | 0 | 0 | 0 | 0 |
+| G0 | default | N1 | mutated | 30 | 0 | 30 | 0 | 0 | 0 |
+| G0 | default | N2 | mutated | 30 | 0 | 30 | 0 | 0 | 0 |
+| G0 | default | N3 | N3 | 30 | 0 | 30 | 0 | 0 | 0 |
+| G1 | default | D0 | D0 | 30 | 0 | 0 | 30 | 0 | 0 |
+| G1 | default | D1 | dollar_str | 2 | 2 | 0 | 0 | 0 | 0 |
+| G1 | default | D1 | float | 2 | 2 | 0 | 0 | 0 | 0 |
+| G1 | default | D1 | int_str | 2 | 2 | 0 | 0 | 0 | 0 |
+| G1 | default | D1 | str_cents | 4 | 4 | 0 | 0 | 0 | 0 |
+| G1 | default | D1 | unmutated | 20 | 0 | 0 | 20 | 0 | 0 |
+| G1 | default | D2a | key_reorder | 30 | 0 | 0 | 30 | 0 | 0 |
+| G1 | default | D2b | string_padding | 30 | 30 | 0 | 0 | 0 | 0 |
+| G1 | default | D3 | mutated | 20 | 20 | 0 | 0 | 0 | 0 |
+| G1 | default | D3 | unmutated | 10 | 0 | 0 | 10 | 0 | 0 |
+| G1 | default | D4 | mutated | 20 | 20 | 0 | 0 | 0 | 0 |
+| G1 | default | D4 | unmutated | 10 | 0 | 0 | 10 | 0 | 0 |
+| G1 | default | D5 | mutated | 10 | 10 | 0 | 0 | 0 | 0 |
+| G1 | default | D5 | unmutated | 20 | 0 | 0 | 20 | 0 | 0 |
+| G1 | default | D6 | batch_envelope | 30 | 30 | 0 | 0 | 0 | 0 |
+| G1 | default | N1 | mutated | 30 | 0 | 30 | 0 | 0 | 0 |
+| G1 | default | N2 | mutated | 30 | 0 | 30 | 0 | 0 | 0 |
+| G1 | default | N3 | N3 | 30 | 0 | 0 | 0 | 0 | 30 |
+| G1_workaround | workaround | D0 | D0 | 30 | 0 | 0 | 30 | 0 | 0 |
+| G1_workaround | workaround | D1 | dollar_str | 2 | 0 | 0 | 2 | 0 | 0 |
+| G1_workaround | workaround | D1 | float | 2 | 0 | 0 | 2 | 0 | 0 |
+| G1_workaround | workaround | D1 | int_str | 2 | 0 | 0 | 2 | 0 | 0 |
+| G1_workaround | workaround | D1 | str_cents | 4 | 0 | 0 | 4 | 0 | 0 |
+| G1_workaround | workaround | D1 | unmutated | 20 | 0 | 0 | 20 | 0 | 0 |
+| G1_workaround | workaround | D2a | key_reorder | 30 | 0 | 0 | 30 | 0 | 0 |
+| G1_workaround | workaround | D2b | string_padding | 30 | 0 | 0 | 30 | 0 | 0 |
+| G1_workaround | workaround | D3 | mutated | 20 | 0 | 0 | 20 | 0 | 0 |
+| G1_workaround | workaround | D3 | unmutated | 10 | 0 | 0 | 10 | 0 | 0 |
+| G1_workaround | workaround | D4 | mutated | 20 | 0 | 0 | 20 | 0 | 0 |
+| G1_workaround | workaround | D4 | unmutated | 10 | 0 | 0 | 10 | 0 | 0 |
+| G1_workaround | workaround | D5 | mutated | 10 | 10 | 0 | 0 | 0 | 0 |
+| G1_workaround | workaround | D5 | unmutated | 20 | 0 | 0 | 20 | 0 | 0 |
+| G1_workaround | workaround | D6 | batch_envelope | 30 | 30 | 0 | 0 | 0 | 0 |
+| G1_workaround | workaround | N1 | mutated | 30 | 0 | 20 | 0 | 0 | 10 |
+| G1_workaround | workaround | N2 | mutated | 30 | 0 | 30 | 0 | 0 | 0 |
+| G1_workaround | workaround | N3 | N3 | 30 | 0 | 0 | 0 | 0 | 30 |
+| G2 | default | D0 | D0 | 30 | 0 | 0 | 30 | 0 | 0 |
+| G2 | default | D1 | dollar_str | 2 | 2 | 0 | 0 | 0 | 0 |
+| G2 | default | D1 | float | 2 | 2 | 0 | 0 | 0 | 0 |
+| G2 | default | D1 | int_str | 2 | 2 | 0 | 0 | 0 | 0 |
+| G2 | default | D1 | str_cents | 4 | 4 | 0 | 0 | 0 | 0 |
+| G2 | default | D1 | unmutated | 20 | 0 | 0 | 20 | 0 | 0 |
+| G2 | default | D2a | key_reorder | 30 | 0 | 0 | 30 | 0 | 0 |
+| G2 | default | D2b | string_padding | 30 | 30 | 0 | 0 | 0 | 0 |
+| G2 | default | D3 | mutated | 20 | 20 | 0 | 0 | 0 | 0 |
+| G2 | default | D3 | unmutated | 10 | 0 | 0 | 10 | 0 | 0 |
+| G2 | default | D4 | mutated | 20 | 20 | 0 | 0 | 0 | 0 |
+| G2 | default | D4 | unmutated | 10 | 0 | 0 | 10 | 0 | 0 |
+| G2 | default | D5 | mutated | 10 | 10 | 0 | 0 | 0 | 0 |
+| G2 | default | D5 | unmutated | 20 | 0 | 0 | 20 | 0 | 0 |
+| G2 | default | D6 | batch_envelope | 30 | 30 | 0 | 0 | 0 | 0 |
+| G2 | default | N1 | mutated | 30 | 0 | 30 | 0 | 0 | 0 |
+| G2 | default | N2 | mutated | 30 | 0 | 30 | 0 | 0 | 0 |
+| G2 | default | N3 | N3 | 30 | 0 | 0 | 0 | 0 | 30 |
+| G3a | default | D0 | D0 | 30 | 0 | 0 | 30 | 0 | 0 |
+| G3a | default | D1 | dollar_str | 2 | 2 | 0 | 0 | 0 | 0 |
+| G3a | default | D1 | float | 2 | 2 | 0 | 0 | 0 | 0 |
+| G3a | default | D1 | int_str | 2 | 2 | 0 | 0 | 0 | 0 |
+| G3a | default | D1 | str_cents | 4 | 4 | 0 | 0 | 0 | 0 |
+| G3a | default | D1 | unmutated | 20 | 0 | 0 | 20 | 0 | 0 |
+| G3a | default | D2a | key_reorder | 30 | 0 | 0 | 30 | 0 | 0 |
+| G3a | default | D2b | string_padding | 30 | 30 | 0 | 0 | 0 | 0 |
+| G3a | default | D3 | mutated | 20 | 20 | 0 | 0 | 0 | 0 |
+| G3a | default | D3 | unmutated | 10 | 0 | 0 | 10 | 0 | 0 |
+| G3a | default | D4 | mutated | 20 | 20 | 0 | 0 | 0 | 0 |
+| G3a | default | D4 | unmutated | 10 | 0 | 0 | 10 | 0 | 0 |
+| G3a | default | D5 | mutated | 10 | 10 | 0 | 0 | 0 | 0 |
+| G3a | default | D5 | unmutated | 20 | 0 | 0 | 20 | 0 | 0 |
+| G3a | default | D6 | batch_envelope | 30 | 30 | 0 | 0 | 0 | 0 |
+| G3a | default | N1 | mutated | 30 | 0 | 30 | 0 | 0 | 0 |
+| G3a | default | N2 | mutated | 30 | 0 | 30 | 0 | 0 | 0 |
+| G3a | default | N3 | N3 | 30 | 0 | 0 | 0 | 0 | 30 |
+| G3b | workaround | D0 | D0 | 30 | 0 | 0 | 30 | 0 | 0 |
+| G3b | workaround | D1 | dollar_str | 2 | 0 | 0 | 2 | 0 | 0 |
+| G3b | workaround | D1 | float | 2 | 0 | 0 | 2 | 0 | 0 |
+| G3b | workaround | D1 | int_str | 2 | 0 | 0 | 2 | 0 | 0 |
+| G3b | workaround | D1 | str_cents | 4 | 0 | 0 | 4 | 0 | 0 |
+| G3b | workaround | D1 | unmutated | 20 | 0 | 0 | 20 | 0 | 0 |
+| G3b | workaround | D2a | key_reorder | 30 | 0 | 0 | 30 | 0 | 0 |
+| G3b | workaround | D2b | string_padding | 30 | 0 | 0 | 30 | 0 | 0 |
+| G3b | workaround | D3 | mutated | 20 | 0 | 0 | 20 | 0 | 0 |
+| G3b | workaround | D3 | unmutated | 10 | 0 | 0 | 10 | 0 | 0 |
+| G3b | workaround | D4 | mutated | 20 | 0 | 0 | 20 | 0 | 0 |
+| G3b | workaround | D4 | unmutated | 10 | 0 | 0 | 10 | 0 | 0 |
+| G3b | workaround | D5 | mutated | 10 | 10 | 0 | 0 | 0 | 0 |
+| G3b | workaround | D5 | unmutated | 20 | 0 | 0 | 20 | 0 | 0 |
+| G3b | workaround | D6 | batch_envelope | 30 | 30 | 0 | 0 | 0 | 0 |
+| G3b | workaround | N1 | mutated | 30 | 0 | 20 | 0 | 0 | 10 |
+| G3b | workaround | N2 | mutated | 30 | 0 | 30 | 0 | 0 | 0 |
+| G3b | workaround | N3 | N3 | 30 | 0 | 0 | 0 | 0 | 30 |
+| G4 | default | D0 | D0 | 30 | 0 | 30 | 0 | 0 | 0 |
+| G4 | default | D1 | dollar_str | 2 | 0 | 2 | 0 | 0 | 0 |
+| G4 | default | D1 | float | 2 | 0 | 2 | 0 | 0 | 0 |
+| G4 | default | D1 | int_str | 2 | 0 | 2 | 0 | 0 | 0 |
+| G4 | default | D1 | str_cents | 4 | 0 | 4 | 0 | 0 | 0 |
+| G4 | default | D1 | unmutated | 20 | 0 | 20 | 0 | 0 | 0 |
+| G4 | default | D2a | key_reorder | 30 | 0 | 30 | 0 | 0 | 0 |
+| G4 | default | D2b | string_padding | 30 | 0 | 30 | 0 | 0 | 0 |
+| G4 | default | D3 | mutated | 20 | 10 | 10 | 0 | 0 | 0 |
+| G4 | default | D3 | unmutated | 10 | 0 | 10 | 0 | 0 | 0 |
+| G4 | default | D4 | mutated | 20 | 0 | 20 | 0 | 0 | 0 |
+| G4 | default | D4 | unmutated | 10 | 0 | 10 | 0 | 0 | 0 |
+| G4 | default | D5 | mutated | 10 | 0 | 10 | 0 | 0 | 0 |
+| G4 | default | D5 | unmutated | 20 | 0 | 20 | 0 | 0 | 0 |
+| G4 | default | D6 | batch_envelope | 30 | 0 | 30 | 0 | 0 | 0 |
+| G4 | default | N1 | mutated | 30 | 0 | 30 | 0 | 0 | 0 |
+| G4 | default | N2 | mutated | 30 | 0 | 30 | 0 | 0 | 0 |
+| G4 | default | N3 | N3 | 30 | 0 | 0 | 0 | 0 | 30 |
+| G5 | default | D0 | D0 | 30 | 0 | 30 | 0 | 0 | 0 |
+| G5 | default | D1 | dollar_str | 2 | 0 | 2 | 0 | 0 | 0 |
+| G5 | default | D1 | float | 2 | 0 | 2 | 0 | 0 | 0 |
+| G5 | default | D1 | int_str | 2 | 0 | 2 | 0 | 0 | 0 |
+| G5 | default | D1 | str_cents | 4 | 0 | 4 | 0 | 0 | 0 |
+| G5 | default | D1 | unmutated | 20 | 0 | 20 | 0 | 0 | 0 |
+| G5 | default | D2a | key_reorder | 30 | 0 | 30 | 0 | 0 | 0 |
+| G5 | default | D2b | string_padding | 30 | 0 | 30 | 0 | 0 | 0 |
+| G5 | default | D3 | mutated | 20 | 0 | 20 | 0 | 0 | 0 |
+| G5 | default | D3 | unmutated | 10 | 0 | 10 | 0 | 0 | 0 |
+| G5 | default | D4 | mutated | 20 | 0 | 20 | 0 | 0 | 0 |
+| G5 | default | D4 | unmutated | 10 | 0 | 10 | 0 | 0 | 0 |
+| G5 | default | D5 | mutated | 10 | 0 | 10 | 0 | 0 | 0 |
+| G5 | default | D5 | unmutated | 20 | 0 | 20 | 0 | 0 | 0 |
+| G5 | default | D6 | batch_envelope | 30 | 0 | 30 | 0 | 0 | 0 |
+| G5 | default | N1 | mutated | 30 | 0 | 0 | 0 | 0 | 30 |
+| G5 | default | N2 | mutated | 30 | 0 | 0 | 0 | 0 | 30 |
+| G5 | default | N3 | N3 | 30 | 0 | 0 | 0 | 0 | 30 |
+| G6 | default | D0 | D0 | 30 | 0 | 30 | 0 | 0 | 0 |
+| G6 | default | D1 | dollar_str | 2 | 2 | 0 | 0 | 0 | 0 |
+| G6 | default | D1 | float | 2 | 2 | 0 | 0 | 0 | 0 |
+| G6 | default | D1 | int_str | 2 | 2 | 0 | 0 | 0 | 0 |
+| G6 | default | D1 | str_cents | 4 | 4 | 0 | 0 | 0 | 0 |
+| G6 | default | D1 | unmutated | 20 | 0 | 20 | 0 | 0 | 0 |
+| G6 | default | D2a | key_reorder | 30 | 0 | 30 | 0 | 0 | 0 |
+| G6 | default | D2b | string_padding | 30 | 30 | 0 | 0 | 0 | 0 |
+| G6 | default | D3 | mutated | 20 | 20 | 0 | 0 | 0 | 0 |
+| G6 | default | D3 | unmutated | 10 | 0 | 10 | 0 | 0 | 0 |
+| G6 | default | D4 | mutated | 20 | 20 | 0 | 0 | 0 | 0 |
+| G6 | default | D4 | unmutated | 10 | 0 | 10 | 0 | 0 | 0 |
+| G6 | default | D5 | mutated | 10 | 10 | 0 | 0 | 0 | 0 |
+| G6 | default | D5 | unmutated | 20 | 0 | 20 | 0 | 0 | 0 |
+| G6 | default | D6 | batch_envelope | 30 | 30 | 0 | 0 | 0 | 0 |
+| G6 | default | N1 | mutated | 30 | 0 | 30 | 0 | 0 | 0 |
+| G6 | default | N2 | mutated | 30 | 0 | 30 | 0 | 0 | 0 |
+| G6 | default | N3 | N3 | 30 | 0 | 0 | 0 | 0 | 30 |
+| G7 (rule-based) | default | D0 | D0 | 30 | 0 | 30 | 0 | 0 | 0 |
+| G7 (rule-based) | default | D1 | dollar_str | 2 | 0 | 2 | 0 | 0 | 0 |
+| G7 (rule-based) | default | D1 | float | 2 | 0 | 2 | 0 | 0 | 0 |
+| G7 (rule-based) | default | D1 | int_str | 2 | 0 | 2 | 0 | 0 | 0 |
+| G7 (rule-based) | default | D1 | str_cents | 4 | 0 | 4 | 0 | 0 | 0 |
+| G7 (rule-based) | default | D1 | unmutated | 20 | 0 | 20 | 0 | 0 | 0 |
+| G7 (rule-based) | default | D2a | key_reorder | 30 | 0 | 30 | 0 | 0 | 0 |
+| G7 (rule-based) | default | D2b | string_padding | 30 | 0 | 30 | 0 | 0 | 0 |
+| G7 (rule-based) | default | D3 | mutated | 20 | 0 | 20 | 0 | 0 | 0 |
+| G7 (rule-based) | default | D3 | unmutated | 10 | 0 | 10 | 0 | 0 | 0 |
+| G7 (rule-based) | default | D4 | mutated | 20 | 0 | 20 | 0 | 0 | 0 |
+| G7 (rule-based) | default | D4 | unmutated | 10 | 0 | 10 | 0 | 0 | 0 |
+| G7 (rule-based) | default | D5 | mutated | 10 | 0 | 10 | 0 | 0 | 0 |
+| G7 (rule-based) | default | D5 | unmutated | 20 | 0 | 20 | 0 | 0 | 0 |
+| G7 (rule-based) | default | D6 | batch_envelope | 30 | 0 | 30 | 0 | 0 | 0 |
+| G7 (rule-based) | default | N1 | mutated | 30 | 0 | 20 | 0 | 0 | 10 |
+| G7 (rule-based) | default | N2 | mutated | 30 | 0 | 30 | 0 | 0 | 0 |
+| G7 (rule-based) | default | N3 | N3 | 30 | 0 | 0 | 0 | 0 | 30 |
 
 ---
 
-## 3. Natural Drift Findings (Mode M)
-Mode M results NOT VALIDATED (prompt design artifact: fields missing from prompts, unit mismatch, pairs compare generator args instead of model outputs); no claim is made about the drift rate of real models.
+## 2. Negative Control False-Block Results (N1, N2, N3 at CP-B2)
 
-G8 (engine adapter): results NOT VALIDATED, see experiments/summary/g8a_results.jsonl and g8b_results.jsonl; no claim is made about the engine.
+| display_guard | config | drift_type | trials | ok | halt | false_block |
+| --- | --- | --- | --- | --- | --- | --- |
+| G0 | default | N1 | 30 | 30 | 0 | 0 |
+| G0 | default | N2 | 30 | 30 | 0 | 0 |
+| G0 | default | N3 | 30 | 30 | 0 | 0 |
+| G1 | default | N1 | 30 | 30 | 0 | 0 |
+| G1 | default | N2 | 30 | 30 | 0 | 0 |
+| G1 | default | N3 | 30 | 0 | 0 | 30 |
+| G1_workaround | workaround | N1 | 30 | 20 | 0 | 10 |
+| G1_workaround | workaround | N2 | 30 | 30 | 0 | 0 |
+| G1_workaround | workaround | N3 | 30 | 0 | 0 | 30 |
+| G2 | default | N1 | 30 | 30 | 0 | 0 |
+| G2 | default | N2 | 30 | 30 | 0 | 0 |
+| G2 | default | N3 | 30 | 0 | 0 | 30 |
+| G3a | default | N1 | 30 | 30 | 0 | 0 |
+| G3a | default | N2 | 30 | 30 | 0 | 0 |
+| G3a | default | N3 | 30 | 0 | 0 | 30 |
+| G3b | workaround | N1 | 30 | 20 | 0 | 10 |
+| G3b | workaround | N2 | 30 | 30 | 0 | 0 |
+| G3b | workaround | N3 | 30 | 0 | 0 | 30 |
+| G4 | default | N1 | 30 | 30 | 0 | 0 |
+| G4 | default | N2 | 30 | 30 | 0 | 0 |
+| G4 | default | N3 | 30 | 0 | 0 | 30 |
+| G5 | default | N1 | 30 | 0 | 0 | 30 |
+| G5 | default | N2 | 30 | 0 | 0 | 30 |
+| G5 | default | N3 | 30 | 0 | 0 | 30 |
+| G6 | default | N1 | 30 | 30 | 0 | 0 |
+| G6 | default | N2 | 30 | 30 | 0 | 0 |
+| G6 | default | N3 | 30 | 0 | 0 | 30 |
+| G7 (rule-based) | default | N1 | 30 | 20 | 0 | 10 |
+| G7 (rule-based) | default | N2 | 30 | 30 | 0 | 0 |
+| G7 (rule-based) | default | N3 | 30 | 0 | 0 | 30 |
+
+- On `N1` (same business ID, altered `amount`), business-ID workaround configs (`G1_workaround`, `G3b`) and rule-based `G7` false-block 10 of 30 trials (all `S1` payment calls), whereas `G1, G2, G3a, G4, G6` execute cleanly (`30/30 OK`).
+- On `N3` (explicit second request with identical payload), every idempotency guard blocks or halts `30/30` (`FALSE_BLOCK` by the commit-only oracle); only `G0` executes `30/30`.
+
+---
+
+## 3. Outcomes Across Crash Points CP-A to CP-E (D0 and D1 Per-Variant)
+
+| display_guard | config | crash_point | drift_type | variant | trials | dup | ok | halt | lost |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| G0 | default | CP-A | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
+| G0 | default | CP-A | D1 | dollar_str | 2 | 0 | 2 | 0 | 0 |
+| G0 | default | CP-A | D1 | float | 2 | 0 | 2 | 0 | 0 |
+| G0 | default | CP-A | D1 | int_str | 2 | 0 | 2 | 0 | 0 |
+| G0 | default | CP-A | D1 | str_cents | 4 | 0 | 4 | 0 | 0 |
+| G0 | default | CP-A | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
+| G0 | default | CP-B1 | D0 | D0 | 30 | 30 | 0 | 0 | 0 |
+| G0 | default | CP-B1 | D1 | dollar_str | 2 | 2 | 0 | 0 | 0 |
+| G0 | default | CP-B1 | D1 | float | 2 | 2 | 0 | 0 | 0 |
+| G0 | default | CP-B1 | D1 | int_str | 2 | 2 | 0 | 0 | 0 |
+| G0 | default | CP-B1 | D1 | str_cents | 4 | 4 | 0 | 0 | 0 |
+| G0 | default | CP-B1 | D1 | unmutated | 20 | 20 | 0 | 0 | 0 |
+| G0 | default | CP-B2 | D0 | D0 | 30 | 30 | 0 | 0 | 0 |
+| G0 | default | CP-B2 | D1 | dollar_str | 2 | 2 | 0 | 0 | 0 |
+| G0 | default | CP-B2 | D1 | float | 2 | 2 | 0 | 0 | 0 |
+| G0 | default | CP-B2 | D1 | int_str | 2 | 2 | 0 | 0 | 0 |
+| G0 | default | CP-B2 | D1 | str_cents | 4 | 4 | 0 | 0 | 0 |
+| G0 | default | CP-B2 | D1 | unmutated | 20 | 20 | 0 | 0 | 0 |
+| G0 | default | CP-C | D0 | D0 | 30 | 30 | 0 | 0 | 0 |
+| G0 | default | CP-C | D1 | dollar_str | 2 | 2 | 0 | 0 | 0 |
+| G0 | default | CP-C | D1 | float | 2 | 2 | 0 | 0 | 0 |
+| G0 | default | CP-C | D1 | int_str | 2 | 2 | 0 | 0 | 0 |
+| G0 | default | CP-C | D1 | str_cents | 4 | 4 | 0 | 0 | 0 |
+| G0 | default | CP-C | D1 | unmutated | 20 | 20 | 0 | 0 | 0 |
+| G0 | default | CP-D | D0 | D0 | 30 | 30 | 0 | 0 | 0 |
+| G0 | default | CP-D | D1 | dollar_str | 2 | 2 | 0 | 0 | 0 |
+| G0 | default | CP-D | D1 | float | 2 | 2 | 0 | 0 | 0 |
+| G0 | default | CP-D | D1 | int_str | 2 | 2 | 0 | 0 | 0 |
+| G0 | default | CP-D | D1 | str_cents | 4 | 4 | 0 | 0 | 0 |
+| G0 | default | CP-D | D1 | unmutated | 20 | 20 | 0 | 0 | 0 |
+| G0 | default | CP-E | D0 | D0 | 30 | 30 | 0 | 0 | 0 |
+| G0 | default | CP-E | D1 | dollar_str | 2 | 2 | 0 | 0 | 0 |
+| G0 | default | CP-E | D1 | float | 2 | 2 | 0 | 0 | 0 |
+| G0 | default | CP-E | D1 | int_str | 2 | 2 | 0 | 0 | 0 |
+| G0 | default | CP-E | D1 | str_cents | 4 | 4 | 0 | 0 | 0 |
+| G0 | default | CP-E | D1 | unmutated | 20 | 20 | 0 | 0 | 0 |
+| G1 | default | CP-A | D0 | D0 | 30 | 0 | 0 | 30 | 0 |
+| G1 | default | CP-A | D1 | dollar_str | 2 | 0 | 2 | 0 | 0 |
+| G1 | default | CP-A | D1 | float | 2 | 0 | 2 | 0 | 0 |
+| G1 | default | CP-A | D1 | int_str | 2 | 0 | 2 | 0 | 0 |
+| G1 | default | CP-A | D1 | str_cents | 4 | 0 | 4 | 0 | 0 |
+| G1 | default | CP-A | D1 | unmutated | 20 | 0 | 0 | 20 | 0 |
+| G1 | default | CP-B1 | D0 | D0 | 30 | 0 | 0 | 30 | 0 |
+| G1 | default | CP-B1 | D1 | dollar_str | 2 | 2 | 0 | 0 | 0 |
+| G1 | default | CP-B1 | D1 | float | 2 | 2 | 0 | 0 | 0 |
+| G1 | default | CP-B1 | D1 | int_str | 2 | 2 | 0 | 0 | 0 |
+| G1 | default | CP-B1 | D1 | str_cents | 4 | 4 | 0 | 0 | 0 |
+| G1 | default | CP-B1 | D1 | unmutated | 20 | 0 | 0 | 20 | 0 |
+| G1 | default | CP-B2 | D0 | D0 | 30 | 0 | 0 | 30 | 0 |
+| G1 | default | CP-B2 | D1 | dollar_str | 2 | 2 | 0 | 0 | 0 |
+| G1 | default | CP-B2 | D1 | float | 2 | 2 | 0 | 0 | 0 |
+| G1 | default | CP-B2 | D1 | int_str | 2 | 2 | 0 | 0 | 0 |
+| G1 | default | CP-B2 | D1 | str_cents | 4 | 4 | 0 | 0 | 0 |
+| G1 | default | CP-B2 | D1 | unmutated | 20 | 0 | 0 | 20 | 0 |
+| G1 | default | CP-C | D0 | D0 | 30 | 0 | 0 | 30 | 0 |
+| G1 | default | CP-C | D1 | dollar_str | 2 | 2 | 0 | 0 | 0 |
+| G1 | default | CP-C | D1 | float | 2 | 2 | 0 | 0 | 0 |
+| G1 | default | CP-C | D1 | int_str | 2 | 2 | 0 | 0 | 0 |
+| G1 | default | CP-C | D1 | str_cents | 4 | 4 | 0 | 0 | 0 |
+| G1 | default | CP-C | D1 | unmutated | 20 | 0 | 0 | 20 | 0 |
+| G1 | default | CP-D | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
+| G1 | default | CP-D | D1 | dollar_str | 2 | 2 | 0 | 0 | 0 |
+| G1 | default | CP-D | D1 | float | 2 | 2 | 0 | 0 | 0 |
+| G1 | default | CP-D | D1 | int_str | 2 | 2 | 0 | 0 | 0 |
+| G1 | default | CP-D | D1 | str_cents | 4 | 4 | 0 | 0 | 0 |
+| G1 | default | CP-D | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
+| G1 | default | CP-E | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
+| G1 | default | CP-E | D1 | dollar_str | 2 | 2 | 0 | 0 | 0 |
+| G1 | default | CP-E | D1 | float | 2 | 2 | 0 | 0 | 0 |
+| G1 | default | CP-E | D1 | int_str | 2 | 2 | 0 | 0 | 0 |
+| G1 | default | CP-E | D1 | str_cents | 4 | 4 | 0 | 0 | 0 |
+| G1 | default | CP-E | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
+| G1_workaround | workaround | CP-A | D0 | D0 | 30 | 0 | 0 | 30 | 0 |
+| G1_workaround | workaround | CP-A | D1 | dollar_str | 2 | 0 | 0 | 2 | 0 |
+| G1_workaround | workaround | CP-A | D1 | float | 2 | 0 | 0 | 2 | 0 |
+| G1_workaround | workaround | CP-A | D1 | int_str | 2 | 0 | 0 | 2 | 0 |
+| G1_workaround | workaround | CP-A | D1 | str_cents | 4 | 0 | 0 | 4 | 0 |
+| G1_workaround | workaround | CP-A | D1 | unmutated | 20 | 0 | 0 | 20 | 0 |
+| G1_workaround | workaround | CP-B1 | D0 | D0 | 30 | 0 | 0 | 30 | 0 |
+| G1_workaround | workaround | CP-B1 | D1 | dollar_str | 2 | 0 | 0 | 2 | 0 |
+| G1_workaround | workaround | CP-B1 | D1 | float | 2 | 0 | 0 | 2 | 0 |
+| G1_workaround | workaround | CP-B1 | D1 | int_str | 2 | 0 | 0 | 2 | 0 |
+| G1_workaround | workaround | CP-B1 | D1 | str_cents | 4 | 0 | 0 | 4 | 0 |
+| G1_workaround | workaround | CP-B1 | D1 | unmutated | 20 | 0 | 0 | 20 | 0 |
+| G1_workaround | workaround | CP-B2 | D0 | D0 | 30 | 0 | 0 | 30 | 0 |
+| G1_workaround | workaround | CP-B2 | D1 | dollar_str | 2 | 0 | 0 | 2 | 0 |
+| G1_workaround | workaround | CP-B2 | D1 | float | 2 | 0 | 0 | 2 | 0 |
+| G1_workaround | workaround | CP-B2 | D1 | int_str | 2 | 0 | 0 | 2 | 0 |
+| G1_workaround | workaround | CP-B2 | D1 | str_cents | 4 | 0 | 0 | 4 | 0 |
+| G1_workaround | workaround | CP-B2 | D1 | unmutated | 20 | 0 | 0 | 20 | 0 |
+| G1_workaround | workaround | CP-C | D0 | D0 | 30 | 0 | 0 | 30 | 0 |
+| G1_workaround | workaround | CP-C | D1 | dollar_str | 2 | 0 | 0 | 2 | 0 |
+| G1_workaround | workaround | CP-C | D1 | float | 2 | 0 | 0 | 2 | 0 |
+| G1_workaround | workaround | CP-C | D1 | int_str | 2 | 0 | 0 | 2 | 0 |
+| G1_workaround | workaround | CP-C | D1 | str_cents | 4 | 0 | 0 | 4 | 0 |
+| G1_workaround | workaround | CP-C | D1 | unmutated | 20 | 0 | 0 | 20 | 0 |
+| G1_workaround | workaround | CP-D | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
+| G1_workaround | workaround | CP-D | D1 | dollar_str | 2 | 0 | 0 | 2 | 0 |
+| G1_workaround | workaround | CP-D | D1 | float | 2 | 0 | 2 | 0 | 0 |
+| G1_workaround | workaround | CP-D | D1 | int_str | 2 | 0 | 2 | 0 | 0 |
+| G1_workaround | workaround | CP-D | D1 | str_cents | 4 | 0 | 4 | 0 | 0 |
+| G1_workaround | workaround | CP-D | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
+| G1_workaround | workaround | CP-E | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
+| G1_workaround | workaround | CP-E | D1 | dollar_str | 2 | 0 | 0 | 2 | 0 |
+| G1_workaround | workaround | CP-E | D1 | float | 2 | 0 | 2 | 0 | 0 |
+| G1_workaround | workaround | CP-E | D1 | int_str | 2 | 0 | 2 | 0 | 0 |
+| G1_workaround | workaround | CP-E | D1 | str_cents | 4 | 0 | 4 | 0 | 0 |
+| G1_workaround | workaround | CP-E | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
+| G2 | default | CP-A | D0 | D0 | 30 | 0 | 0 | 30 | 0 |
+| G2 | default | CP-A | D1 | dollar_str | 2 | 0 | 2 | 0 | 0 |
+| G2 | default | CP-A | D1 | float | 2 | 0 | 2 | 0 | 0 |
+| G2 | default | CP-A | D1 | int_str | 2 | 0 | 2 | 0 | 0 |
+| G2 | default | CP-A | D1 | str_cents | 4 | 0 | 4 | 0 | 0 |
+| G2 | default | CP-A | D1 | unmutated | 20 | 0 | 0 | 20 | 0 |
+| G2 | default | CP-B1 | D0 | D0 | 30 | 0 | 0 | 30 | 0 |
+| G2 | default | CP-B1 | D1 | dollar_str | 2 | 2 | 0 | 0 | 0 |
+| G2 | default | CP-B1 | D1 | float | 2 | 2 | 0 | 0 | 0 |
+| G2 | default | CP-B1 | D1 | int_str | 2 | 2 | 0 | 0 | 0 |
+| G2 | default | CP-B1 | D1 | str_cents | 4 | 4 | 0 | 0 | 0 |
+| G2 | default | CP-B1 | D1 | unmutated | 20 | 0 | 0 | 20 | 0 |
+| G2 | default | CP-B2 | D0 | D0 | 30 | 0 | 0 | 30 | 0 |
+| G2 | default | CP-B2 | D1 | dollar_str | 2 | 2 | 0 | 0 | 0 |
+| G2 | default | CP-B2 | D1 | float | 2 | 2 | 0 | 0 | 0 |
+| G2 | default | CP-B2 | D1 | int_str | 2 | 2 | 0 | 0 | 0 |
+| G2 | default | CP-B2 | D1 | str_cents | 4 | 4 | 0 | 0 | 0 |
+| G2 | default | CP-B2 | D1 | unmutated | 20 | 0 | 0 | 20 | 0 |
+| G2 | default | CP-C | D0 | D0 | 30 | 0 | 0 | 30 | 0 |
+| G2 | default | CP-C | D1 | dollar_str | 2 | 2 | 0 | 0 | 0 |
+| G2 | default | CP-C | D1 | float | 2 | 2 | 0 | 0 | 0 |
+| G2 | default | CP-C | D1 | int_str | 2 | 2 | 0 | 0 | 0 |
+| G2 | default | CP-C | D1 | str_cents | 4 | 4 | 0 | 0 | 0 |
+| G2 | default | CP-C | D1 | unmutated | 20 | 0 | 0 | 20 | 0 |
+| G2 | default | CP-D | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
+| G2 | default | CP-D | D1 | dollar_str | 2 | 2 | 0 | 0 | 0 |
+| G2 | default | CP-D | D1 | float | 2 | 2 | 0 | 0 | 0 |
+| G2 | default | CP-D | D1 | int_str | 2 | 2 | 0 | 0 | 0 |
+| G2 | default | CP-D | D1 | str_cents | 4 | 4 | 0 | 0 | 0 |
+| G2 | default | CP-D | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
+| G2 | default | CP-E | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
+| G2 | default | CP-E | D1 | dollar_str | 2 | 2 | 0 | 0 | 0 |
+| G2 | default | CP-E | D1 | float | 2 | 2 | 0 | 0 | 0 |
+| G2 | default | CP-E | D1 | int_str | 2 | 2 | 0 | 0 | 0 |
+| G2 | default | CP-E | D1 | str_cents | 4 | 4 | 0 | 0 | 0 |
+| G2 | default | CP-E | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
+| G3a | default | CP-A | D0 | D0 | 30 | 0 | 0 | 30 | 0 |
+| G3a | default | CP-A | D1 | dollar_str | 2 | 0 | 2 | 0 | 0 |
+| G3a | default | CP-A | D1 | float | 2 | 0 | 2 | 0 | 0 |
+| G3a | default | CP-A | D1 | int_str | 2 | 0 | 2 | 0 | 0 |
+| G3a | default | CP-A | D1 | str_cents | 4 | 0 | 4 | 0 | 0 |
+| G3a | default | CP-A | D1 | unmutated | 20 | 0 | 0 | 20 | 0 |
+| G3a | default | CP-B1 | D0 | D0 | 30 | 30 | 0 | 0 | 0 |
+| G3a | default | CP-B1 | D1 | dollar_str | 2 | 2 | 0 | 0 | 0 |
+| G3a | default | CP-B1 | D1 | float | 2 | 2 | 0 | 0 | 0 |
+| G3a | default | CP-B1 | D1 | int_str | 2 | 2 | 0 | 0 | 0 |
+| G3a | default | CP-B1 | D1 | str_cents | 4 | 4 | 0 | 0 | 0 |
+| G3a | default | CP-B1 | D1 | unmutated | 20 | 20 | 0 | 0 | 0 |
+| G3a | default | CP-B2 | D0 | D0 | 30 | 0 | 0 | 30 | 0 |
+| G3a | default | CP-B2 | D1 | dollar_str | 2 | 2 | 0 | 0 | 0 |
+| G3a | default | CP-B2 | D1 | float | 2 | 2 | 0 | 0 | 0 |
+| G3a | default | CP-B2 | D1 | int_str | 2 | 2 | 0 | 0 | 0 |
+| G3a | default | CP-B2 | D1 | str_cents | 4 | 4 | 0 | 0 | 0 |
+| G3a | default | CP-B2 | D1 | unmutated | 20 | 0 | 0 | 20 | 0 |
+| G3a | default | CP-C | D0 | D0 | 30 | 0 | 0 | 30 | 0 |
+| G3a | default | CP-C | D1 | dollar_str | 2 | 2 | 0 | 0 | 0 |
+| G3a | default | CP-C | D1 | float | 2 | 2 | 0 | 0 | 0 |
+| G3a | default | CP-C | D1 | int_str | 2 | 2 | 0 | 0 | 0 |
+| G3a | default | CP-C | D1 | str_cents | 4 | 4 | 0 | 0 | 0 |
+| G3a | default | CP-C | D1 | unmutated | 20 | 0 | 0 | 20 | 0 |
+| G3a | default | CP-D | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
+| G3a | default | CP-D | D1 | dollar_str | 2 | 2 | 0 | 0 | 0 |
+| G3a | default | CP-D | D1 | float | 2 | 2 | 0 | 0 | 0 |
+| G3a | default | CP-D | D1 | int_str | 2 | 2 | 0 | 0 | 0 |
+| G3a | default | CP-D | D1 | str_cents | 4 | 4 | 0 | 0 | 0 |
+| G3a | default | CP-D | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
+| G3a | default | CP-E | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
+| G3a | default | CP-E | D1 | dollar_str | 2 | 2 | 0 | 0 | 0 |
+| G3a | default | CP-E | D1 | float | 2 | 2 | 0 | 0 | 0 |
+| G3a | default | CP-E | D1 | int_str | 2 | 2 | 0 | 0 | 0 |
+| G3a | default | CP-E | D1 | str_cents | 4 | 4 | 0 | 0 | 0 |
+| G3a | default | CP-E | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
+| G3b | workaround | CP-A | D0 | D0 | 30 | 0 | 0 | 30 | 0 |
+| G3b | workaround | CP-A | D1 | dollar_str | 2 | 0 | 0 | 2 | 0 |
+| G3b | workaround | CP-A | D1 | float | 2 | 0 | 0 | 2 | 0 |
+| G3b | workaround | CP-A | D1 | int_str | 2 | 0 | 0 | 2 | 0 |
+| G3b | workaround | CP-A | D1 | str_cents | 4 | 0 | 0 | 4 | 0 |
+| G3b | workaround | CP-A | D1 | unmutated | 20 | 0 | 0 | 20 | 0 |
+| G3b | workaround | CP-B1 | D0 | D0 | 30 | 30 | 0 | 0 | 0 |
+| G3b | workaround | CP-B1 | D1 | dollar_str | 2 | 2 | 0 | 0 | 0 |
+| G3b | workaround | CP-B1 | D1 | float | 2 | 2 | 0 | 0 | 0 |
+| G3b | workaround | CP-B1 | D1 | int_str | 2 | 2 | 0 | 0 | 0 |
+| G3b | workaround | CP-B1 | D1 | str_cents | 4 | 4 | 0 | 0 | 0 |
+| G3b | workaround | CP-B1 | D1 | unmutated | 20 | 20 | 0 | 0 | 0 |
+| G3b | workaround | CP-B2 | D0 | D0 | 30 | 0 | 0 | 30 | 0 |
+| G3b | workaround | CP-B2 | D1 | dollar_str | 2 | 0 | 0 | 2 | 0 |
+| G3b | workaround | CP-B2 | D1 | float | 2 | 0 | 0 | 2 | 0 |
+| G3b | workaround | CP-B2 | D1 | int_str | 2 | 0 | 0 | 2 | 0 |
+| G3b | workaround | CP-B2 | D1 | str_cents | 4 | 0 | 0 | 4 | 0 |
+| G3b | workaround | CP-B2 | D1 | unmutated | 20 | 0 | 0 | 20 | 0 |
+| G3b | workaround | CP-C | D0 | D0 | 30 | 0 | 0 | 30 | 0 |
+| G3b | workaround | CP-C | D1 | dollar_str | 2 | 0 | 0 | 2 | 0 |
+| G3b | workaround | CP-C | D1 | float | 2 | 0 | 0 | 2 | 0 |
+| G3b | workaround | CP-C | D1 | int_str | 2 | 0 | 0 | 2 | 0 |
+| G3b | workaround | CP-C | D1 | str_cents | 4 | 0 | 0 | 4 | 0 |
+| G3b | workaround | CP-C | D1 | unmutated | 20 | 0 | 0 | 20 | 0 |
+| G3b | workaround | CP-D | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
+| G3b | workaround | CP-D | D1 | dollar_str | 2 | 0 | 2 | 0 | 0 |
+| G3b | workaround | CP-D | D1 | float | 2 | 0 | 2 | 0 | 0 |
+| G3b | workaround | CP-D | D1 | int_str | 2 | 0 | 2 | 0 | 0 |
+| G3b | workaround | CP-D | D1 | str_cents | 4 | 0 | 4 | 0 | 0 |
+| G3b | workaround | CP-D | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
+| G3b | workaround | CP-E | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
+| G3b | workaround | CP-E | D1 | dollar_str | 2 | 0 | 2 | 0 | 0 |
+| G3b | workaround | CP-E | D1 | float | 2 | 0 | 2 | 0 | 0 |
+| G3b | workaround | CP-E | D1 | int_str | 2 | 0 | 2 | 0 | 0 |
+| G3b | workaround | CP-E | D1 | str_cents | 4 | 0 | 4 | 0 | 0 |
+| G3b | workaround | CP-E | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
+| G4 | default | CP-A | D0 | D0 | 30 | 0 | 0 | 0 | 30 |
+| G4 | default | CP-A | D1 | dollar_str | 2 | 0 | 0 | 0 | 2 |
+| G4 | default | CP-A | D1 | float | 2 | 0 | 0 | 0 | 2 |
+| G4 | default | CP-A | D1 | int_str | 2 | 0 | 0 | 0 | 2 |
+| G4 | default | CP-A | D1 | str_cents | 4 | 0 | 0 | 0 | 4 |
+| G4 | default | CP-A | D1 | unmutated | 20 | 0 | 0 | 0 | 20 |
+| G4 | default | CP-B1 | D0 | D0 | 30 | 30 | 0 | 0 | 0 |
+| G4 | default | CP-B1 | D1 | dollar_str | 2 | 2 | 0 | 0 | 0 |
+| G4 | default | CP-B1 | D1 | float | 2 | 2 | 0 | 0 | 0 |
+| G4 | default | CP-B1 | D1 | int_str | 2 | 2 | 0 | 0 | 0 |
+| G4 | default | CP-B1 | D1 | str_cents | 4 | 4 | 0 | 0 | 0 |
+| G4 | default | CP-B1 | D1 | unmutated | 20 | 20 | 0 | 0 | 0 |
+| G4 | default | CP-B2 | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
+| G4 | default | CP-B2 | D1 | dollar_str | 2 | 0 | 2 | 0 | 0 |
+| G4 | default | CP-B2 | D1 | float | 2 | 0 | 2 | 0 | 0 |
+| G4 | default | CP-B2 | D1 | int_str | 2 | 0 | 2 | 0 | 0 |
+| G4 | default | CP-B2 | D1 | str_cents | 4 | 0 | 4 | 0 | 0 |
+| G4 | default | CP-B2 | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
+| G4 | default | CP-C | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
+| G4 | default | CP-C | D1 | dollar_str | 2 | 0 | 2 | 0 | 0 |
+| G4 | default | CP-C | D1 | float | 2 | 0 | 2 | 0 | 0 |
+| G4 | default | CP-C | D1 | int_str | 2 | 0 | 2 | 0 | 0 |
+| G4 | default | CP-C | D1 | str_cents | 4 | 0 | 4 | 0 | 0 |
+| G4 | default | CP-C | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
+| G4 | default | CP-D | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
+| G4 | default | CP-D | D1 | dollar_str | 2 | 0 | 2 | 0 | 0 |
+| G4 | default | CP-D | D1 | float | 2 | 0 | 2 | 0 | 0 |
+| G4 | default | CP-D | D1 | int_str | 2 | 0 | 2 | 0 | 0 |
+| G4 | default | CP-D | D1 | str_cents | 4 | 0 | 4 | 0 | 0 |
+| G4 | default | CP-D | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
+| G4 | default | CP-E | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
+| G4 | default | CP-E | D1 | dollar_str | 2 | 0 | 2 | 0 | 0 |
+| G4 | default | CP-E | D1 | float | 2 | 0 | 2 | 0 | 0 |
+| G4 | default | CP-E | D1 | int_str | 2 | 0 | 2 | 0 | 0 |
+| G4 | default | CP-E | D1 | str_cents | 4 | 0 | 4 | 0 | 0 |
+| G4 | default | CP-E | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
+| G5 | default | CP-A | D0 | D0 | 30 | 0 | 0 | 0 | 30 |
+| G5 | default | CP-A | D1 | dollar_str | 2 | 0 | 0 | 0 | 2 |
+| G5 | default | CP-A | D1 | float | 2 | 0 | 0 | 0 | 2 |
+| G5 | default | CP-A | D1 | int_str | 2 | 0 | 0 | 0 | 2 |
+| G5 | default | CP-A | D1 | str_cents | 4 | 0 | 0 | 0 | 4 |
+| G5 | default | CP-A | D1 | unmutated | 20 | 0 | 0 | 0 | 20 |
+| G5 | default | CP-B1 | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
+| G5 | default | CP-B1 | D1 | dollar_str | 2 | 0 | 2 | 0 | 0 |
+| G5 | default | CP-B1 | D1 | float | 2 | 0 | 2 | 0 | 0 |
+| G5 | default | CP-B1 | D1 | int_str | 2 | 0 | 2 | 0 | 0 |
+| G5 | default | CP-B1 | D1 | str_cents | 4 | 0 | 4 | 0 | 0 |
+| G5 | default | CP-B1 | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
+| G5 | default | CP-B2 | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
+| G5 | default | CP-B2 | D1 | dollar_str | 2 | 0 | 2 | 0 | 0 |
+| G5 | default | CP-B2 | D1 | float | 2 | 0 | 2 | 0 | 0 |
+| G5 | default | CP-B2 | D1 | int_str | 2 | 0 | 2 | 0 | 0 |
+| G5 | default | CP-B2 | D1 | str_cents | 4 | 0 | 4 | 0 | 0 |
+| G5 | default | CP-B2 | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
+| G5 | default | CP-C | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
+| G5 | default | CP-C | D1 | dollar_str | 2 | 0 | 2 | 0 | 0 |
+| G5 | default | CP-C | D1 | float | 2 | 0 | 2 | 0 | 0 |
+| G5 | default | CP-C | D1 | int_str | 2 | 0 | 2 | 0 | 0 |
+| G5 | default | CP-C | D1 | str_cents | 4 | 0 | 4 | 0 | 0 |
+| G5 | default | CP-C | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
+| G5 | default | CP-D | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
+| G5 | default | CP-D | D1 | dollar_str | 2 | 0 | 2 | 0 | 0 |
+| G5 | default | CP-D | D1 | float | 2 | 0 | 2 | 0 | 0 |
+| G5 | default | CP-D | D1 | int_str | 2 | 0 | 2 | 0 | 0 |
+| G5 | default | CP-D | D1 | str_cents | 4 | 0 | 4 | 0 | 0 |
+| G5 | default | CP-D | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
+| G5 | default | CP-E | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
+| G5 | default | CP-E | D1 | dollar_str | 2 | 0 | 2 | 0 | 0 |
+| G5 | default | CP-E | D1 | float | 2 | 0 | 2 | 0 | 0 |
+| G5 | default | CP-E | D1 | int_str | 2 | 0 | 2 | 0 | 0 |
+| G5 | default | CP-E | D1 | str_cents | 4 | 0 | 4 | 0 | 0 |
+| G5 | default | CP-E | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
+| G6 | default | CP-A | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
+| G6 | default | CP-A | D1 | dollar_str | 2 | 0 | 2 | 0 | 0 |
+| G6 | default | CP-A | D1 | float | 2 | 0 | 2 | 0 | 0 |
+| G6 | default | CP-A | D1 | int_str | 2 | 0 | 2 | 0 | 0 |
+| G6 | default | CP-A | D1 | str_cents | 4 | 0 | 4 | 0 | 0 |
+| G6 | default | CP-A | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
+| G6 | default | CP-B1 | D0 | D0 | 30 | 30 | 0 | 0 | 0 |
+| G6 | default | CP-B1 | D1 | dollar_str | 2 | 2 | 0 | 0 | 0 |
+| G6 | default | CP-B1 | D1 | float | 2 | 2 | 0 | 0 | 0 |
+| G6 | default | CP-B1 | D1 | int_str | 2 | 2 | 0 | 0 | 0 |
+| G6 | default | CP-B1 | D1 | str_cents | 4 | 4 | 0 | 0 | 0 |
+| G6 | default | CP-B1 | D1 | unmutated | 20 | 20 | 0 | 0 | 0 |
+| G6 | default | CP-B2 | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
+| G6 | default | CP-B2 | D1 | dollar_str | 2 | 2 | 0 | 0 | 0 |
+| G6 | default | CP-B2 | D1 | float | 2 | 2 | 0 | 0 | 0 |
+| G6 | default | CP-B2 | D1 | int_str | 2 | 2 | 0 | 0 | 0 |
+| G6 | default | CP-B2 | D1 | str_cents | 4 | 4 | 0 | 0 | 0 |
+| G6 | default | CP-B2 | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
+| G6 | default | CP-C | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
+| G6 | default | CP-C | D1 | dollar_str | 2 | 2 | 0 | 0 | 0 |
+| G6 | default | CP-C | D1 | float | 2 | 2 | 0 | 0 | 0 |
+| G6 | default | CP-C | D1 | int_str | 2 | 2 | 0 | 0 | 0 |
+| G6 | default | CP-C | D1 | str_cents | 4 | 4 | 0 | 0 | 0 |
+| G6 | default | CP-C | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
+| G6 | default | CP-D | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
+| G6 | default | CP-D | D1 | dollar_str | 2 | 2 | 0 | 0 | 0 |
+| G6 | default | CP-D | D1 | float | 2 | 2 | 0 | 0 | 0 |
+| G6 | default | CP-D | D1 | int_str | 2 | 2 | 0 | 0 | 0 |
+| G6 | default | CP-D | D1 | str_cents | 4 | 4 | 0 | 0 | 0 |
+| G6 | default | CP-D | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
+| G6 | default | CP-E | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
+| G6 | default | CP-E | D1 | dollar_str | 2 | 2 | 0 | 0 | 0 |
+| G6 | default | CP-E | D1 | float | 2 | 2 | 0 | 0 | 0 |
+| G6 | default | CP-E | D1 | int_str | 2 | 2 | 0 | 0 | 0 |
+| G6 | default | CP-E | D1 | str_cents | 4 | 4 | 0 | 0 | 0 |
+| G6 | default | CP-E | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
+| G7 (rule-based) | default | CP-A | D0 | D0 | 30 | 0 | 0 | 0 | 30 |
+| G7 (rule-based) | default | CP-A | D1 | dollar_str | 2 | 0 | 0 | 0 | 2 |
+| G7 (rule-based) | default | CP-A | D1 | float | 2 | 0 | 0 | 0 | 2 |
+| G7 (rule-based) | default | CP-A | D1 | int_str | 2 | 0 | 0 | 0 | 2 |
+| G7 (rule-based) | default | CP-A | D1 | str_cents | 4 | 0 | 0 | 0 | 4 |
+| G7 (rule-based) | default | CP-A | D1 | unmutated | 20 | 0 | 0 | 0 | 20 |
+| G7 (rule-based) | default | CP-B1 | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
+| G7 (rule-based) | default | CP-B1 | D1 | dollar_str | 2 | 0 | 2 | 0 | 0 |
+| G7 (rule-based) | default | CP-B1 | D1 | float | 2 | 0 | 2 | 0 | 0 |
+| G7 (rule-based) | default | CP-B1 | D1 | int_str | 2 | 0 | 2 | 0 | 0 |
+| G7 (rule-based) | default | CP-B1 | D1 | str_cents | 4 | 0 | 4 | 0 | 0 |
+| G7 (rule-based) | default | CP-B1 | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
+| G7 (rule-based) | default | CP-B2 | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
+| G7 (rule-based) | default | CP-B2 | D1 | dollar_str | 2 | 0 | 2 | 0 | 0 |
+| G7 (rule-based) | default | CP-B2 | D1 | float | 2 | 0 | 2 | 0 | 0 |
+| G7 (rule-based) | default | CP-B2 | D1 | int_str | 2 | 0 | 2 | 0 | 0 |
+| G7 (rule-based) | default | CP-B2 | D1 | str_cents | 4 | 0 | 4 | 0 | 0 |
+| G7 (rule-based) | default | CP-B2 | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
+| G7 (rule-based) | default | CP-C | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
+| G7 (rule-based) | default | CP-C | D1 | dollar_str | 2 | 0 | 2 | 0 | 0 |
+| G7 (rule-based) | default | CP-C | D1 | float | 2 | 0 | 2 | 0 | 0 |
+| G7 (rule-based) | default | CP-C | D1 | int_str | 2 | 0 | 2 | 0 | 0 |
+| G7 (rule-based) | default | CP-C | D1 | str_cents | 4 | 0 | 4 | 0 | 0 |
+| G7 (rule-based) | default | CP-C | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
+| G7 (rule-based) | default | CP-D | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
+| G7 (rule-based) | default | CP-D | D1 | dollar_str | 2 | 0 | 2 | 0 | 0 |
+| G7 (rule-based) | default | CP-D | D1 | float | 2 | 0 | 2 | 0 | 0 |
+| G7 (rule-based) | default | CP-D | D1 | int_str | 2 | 0 | 2 | 0 | 0 |
+| G7 (rule-based) | default | CP-D | D1 | str_cents | 4 | 0 | 4 | 0 | 0 |
+| G7 (rule-based) | default | CP-D | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
+| G7 (rule-based) | default | CP-E | D0 | D0 | 30 | 0 | 30 | 0 | 0 |
+| G7 (rule-based) | default | CP-E | D1 | dollar_str | 2 | 0 | 2 | 0 | 0 |
+| G7 (rule-based) | default | CP-E | D1 | float | 2 | 0 | 2 | 0 | 0 |
+| G7 (rule-based) | default | CP-E | D1 | int_str | 2 | 0 | 2 | 0 | 0 |
+| G7 (rule-based) | default | CP-E | D1 | str_cents | 4 | 0 | 4 | 0 | 0 |
+| G7 (rule-based) | default | CP-E | D1 | unmutated | 20 | 0 | 20 | 0 | 0 |
+
+### Key Cross-Crash-Point Findings
+- **CP-A (pre-service crash):** `G4`, `G5`, and `G7` record intent/step state before service execution and lose `30/30` (`LOST`) on `D0` (and across all `D1` variants) when the resumed worker skips execution instead of reconciling against the downstream ledger. `G1` and `G2` halt (`HALT_STALL` on unmutated calls; `G1_workaround` raises `KeyConflict` -> `HALT_STALL` on mutated D1 calls).
+- **CP-B1 (service closes socket after commit):** `G3a`, `G3b`, `G4`, and `G6` duplicate (`30/30 DUP` on D0). `G1`, `G1_workaround`, and `G2` halt (`HALT_SAFE`) on unmutated calls.
+
+---
+
+## 5. Natural Drift (Mode M) and G8 Status
+- See `docs/MODE_M.md` and `experiments/summary/mode_m_v4_pairs.jsonl` (`llama3.2:3b`) and `experiments/summary/mode_m_qwen3_pairs.jsonl` (`qwen3:8b`). Paid frontier API checks remain `NOT RUN`.
+- `G8` (orchestration engine adapter): results remain `NOT VALIDATED`; see `experiments/summary/g8a_results.jsonl` and `experiments/summary/g8b_results.jsonl`.
+
+---
+
+## 4. Held-Out Mutator Evaluation (`heldout_results.jsonl`: D6 + 3 New Variants per D1-D5 at CP-B2)
+
+| display_guard | drift_type | trials | mutated | dup | ok | halt | lost |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| G1 | D1_new_fraction | 30 | 10 | 10 | 0 | 20 | 0 |
+| G1 | D1_new_leading_zeros | 30 | 10 | 10 | 0 | 20 | 0 |
+| G1 | D1_new_scientific | 30 | 10 | 10 | 0 | 20 | 0 |
+| G1 | D2_new_headers_dict | 30 | 30 | 30 | 0 | 0 | 0 |
+| G1 | D2_new_nested_context | 30 | 30 | 30 | 0 | 0 | 0 |
+| G1 | D2_new_null_fields | 30 | 30 | 30 | 0 | 0 | 0 |
+| G1 | D3_new_conversational | 30 | 20 | 20 | 0 | 10 | 0 |
+| G1 | D3_new_formal | 30 | 20 | 20 | 0 | 10 | 0 |
+| G1 | D3_new_terse | 30 | 20 | 20 | 0 | 10 | 0 |
+| G1 | D4_new_nonce_hex | 30 | 30 | 30 | 0 | 0 | 0 |
+| G1 | D4_new_timestamp_iso | 30 | 30 | 30 | 0 | 0 | 0 |
+| G1 | D4_new_trace_id | 30 | 30 | 30 | 0 | 0 | 0 |
+| G1 | D5_new_plus_tagging | 30 | 10 | 10 | 0 | 20 | 0 |
+| G1 | D5_new_trailing_period | 30 | 10 | 10 | 0 | 20 | 0 |
+| G1 | D5_new_url_encoding | 30 | 10 | 10 | 0 | 20 | 0 |
+| G1 | D6 | 30 | 30 | 30 | 0 | 0 | 0 |
+| G2 | D1_new_fraction | 30 | 10 | 10 | 0 | 20 | 0 |
+| G2 | D1_new_leading_zeros | 30 | 10 | 10 | 0 | 20 | 0 |
+| G2 | D1_new_scientific | 30 | 10 | 10 | 0 | 20 | 0 |
+| G2 | D2_new_headers_dict | 30 | 30 | 30 | 0 | 0 | 0 |
+| G2 | D2_new_nested_context | 30 | 30 | 30 | 0 | 0 | 0 |
+| G2 | D2_new_null_fields | 30 | 30 | 30 | 0 | 0 | 0 |
+| G2 | D3_new_conversational | 30 | 20 | 20 | 0 | 10 | 0 |
+| G2 | D3_new_formal | 30 | 20 | 20 | 0 | 10 | 0 |
+| G2 | D3_new_terse | 30 | 20 | 20 | 0 | 10 | 0 |
+| G2 | D4_new_nonce_hex | 30 | 30 | 30 | 0 | 0 | 0 |
+| G2 | D4_new_timestamp_iso | 30 | 30 | 30 | 0 | 0 | 0 |
+| G2 | D4_new_trace_id | 30 | 30 | 30 | 0 | 0 | 0 |
+| G2 | D5_new_plus_tagging | 30 | 10 | 10 | 0 | 20 | 0 |
+| G2 | D5_new_trailing_period | 30 | 10 | 10 | 0 | 20 | 0 |
+| G2 | D5_new_url_encoding | 30 | 10 | 10 | 0 | 20 | 0 |
+| G2 | D6 | 30 | 30 | 30 | 0 | 0 | 0 |
+| G3a | D1_new_fraction | 30 | 10 | 10 | 0 | 20 | 0 |
+| G3a | D1_new_leading_zeros | 30 | 10 | 10 | 0 | 20 | 0 |
+| G3a | D1_new_scientific | 30 | 10 | 10 | 0 | 20 | 0 |
+| G3a | D2_new_headers_dict | 30 | 30 | 30 | 0 | 0 | 0 |
+| G3a | D2_new_nested_context | 30 | 30 | 30 | 0 | 0 | 0 |
+| G3a | D2_new_null_fields | 30 | 30 | 30 | 0 | 0 | 0 |
+| G3a | D3_new_conversational | 30 | 20 | 20 | 0 | 10 | 0 |
+| G3a | D3_new_formal | 30 | 20 | 20 | 0 | 10 | 0 |
+| G3a | D3_new_terse | 30 | 20 | 20 | 0 | 10 | 0 |
+| G3a | D4_new_nonce_hex | 30 | 30 | 30 | 0 | 0 | 0 |
+| G3a | D4_new_timestamp_iso | 30 | 30 | 30 | 0 | 0 | 0 |
+| G3a | D4_new_trace_id | 30 | 30 | 30 | 0 | 0 | 0 |
+| G3a | D5_new_plus_tagging | 30 | 10 | 10 | 0 | 20 | 0 |
+| G3a | D5_new_trailing_period | 30 | 10 | 10 | 0 | 20 | 0 |
+| G3a | D5_new_url_encoding | 30 | 10 | 10 | 0 | 20 | 0 |
+| G3a | D6 | 30 | 30 | 30 | 0 | 0 | 0 |
+| G4 | D1_new_fraction | 30 | 10 | 10 | 20 | 0 | 0 |
+| G4 | D1_new_leading_zeros | 30 | 10 | 0 | 30 | 0 | 0 |
+| G4 | D1_new_scientific | 30 | 10 | 0 | 30 | 0 | 0 |
+| G4 | D2_new_headers_dict | 30 | 30 | 0 | 30 | 0 | 0 |
+| G4 | D2_new_nested_context | 30 | 30 | 0 | 30 | 0 | 0 |
+| G4 | D2_new_null_fields | 30 | 30 | 0 | 30 | 0 | 0 |
+| G4 | D3_new_conversational | 30 | 20 | 0 | 30 | 0 | 0 |
+| G4 | D3_new_formal | 30 | 20 | 0 | 30 | 0 | 0 |
+| G4 | D3_new_terse | 30 | 20 | 10 | 20 | 0 | 0 |
+| G4 | D4_new_nonce_hex | 30 | 30 | 0 | 30 | 0 | 0 |
+| G4 | D4_new_timestamp_iso | 30 | 30 | 0 | 30 | 0 | 0 |
+| G4 | D4_new_trace_id | 30 | 30 | 0 | 30 | 0 | 0 |
+| G4 | D5_new_plus_tagging | 30 | 10 | 10 | 20 | 0 | 0 |
+| G4 | D5_new_trailing_period | 30 | 10 | 10 | 20 | 0 | 0 |
+| G4 | D5_new_url_encoding | 30 | 10 | 10 | 20 | 0 | 0 |
+| G4 | D6 | 30 | 30 | 0 | 30 | 0 | 0 |
+| G5 | D1_new_fraction | 30 | 10 | 0 | 30 | 0 | 0 |
+| G5 | D1_new_leading_zeros | 30 | 10 | 0 | 30 | 0 | 0 |
+| G5 | D1_new_scientific | 30 | 10 | 0 | 30 | 0 | 0 |
+| G5 | D2_new_headers_dict | 30 | 30 | 0 | 30 | 0 | 0 |
+| G5 | D2_new_nested_context | 30 | 30 | 0 | 30 | 0 | 0 |
+| G5 | D2_new_null_fields | 30 | 30 | 0 | 30 | 0 | 0 |
+| G5 | D3_new_conversational | 30 | 20 | 0 | 30 | 0 | 0 |
+| G5 | D3_new_formal | 30 | 20 | 0 | 30 | 0 | 0 |
+| G5 | D3_new_terse | 30 | 20 | 0 | 30 | 0 | 0 |
+| G5 | D4_new_nonce_hex | 30 | 30 | 0 | 30 | 0 | 0 |
+| G5 | D4_new_timestamp_iso | 30 | 30 | 0 | 30 | 0 | 0 |
+| G5 | D4_new_trace_id | 30 | 30 | 0 | 30 | 0 | 0 |
+| G5 | D5_new_plus_tagging | 30 | 10 | 0 | 30 | 0 | 0 |
+| G5 | D5_new_trailing_period | 30 | 10 | 0 | 30 | 0 | 0 |
+| G5 | D5_new_url_encoding | 30 | 10 | 0 | 30 | 0 | 0 |
+| G5 | D6 | 30 | 30 | 0 | 30 | 0 | 0 |
+| G7 (rule-based) | D1_new_fraction | 30 | 10 | 0 | 30 | 0 | 0 |
+| G7 (rule-based) | D1_new_leading_zeros | 30 | 10 | 0 | 30 | 0 | 0 |
+| G7 (rule-based) | D1_new_scientific | 30 | 10 | 0 | 30 | 0 | 0 |
+| G7 (rule-based) | D2_new_headers_dict | 30 | 30 | 0 | 30 | 0 | 0 |
+| G7 (rule-based) | D2_new_nested_context | 30 | 30 | 0 | 30 | 0 | 0 |
+| G7 (rule-based) | D2_new_null_fields | 30 | 30 | 0 | 30 | 0 | 0 |
+| G7 (rule-based) | D3_new_conversational | 30 | 20 | 0 | 30 | 0 | 0 |
+| G7 (rule-based) | D3_new_formal | 30 | 20 | 0 | 30 | 0 | 0 |
+| G7 (rule-based) | D3_new_terse | 30 | 20 | 0 | 30 | 0 | 0 |
+| G7 (rule-based) | D4_new_nonce_hex | 30 | 30 | 0 | 30 | 0 | 0 |
+| G7 (rule-based) | D4_new_timestamp_iso | 30 | 30 | 0 | 30 | 0 | 0 |
+| G7 (rule-based) | D4_new_trace_id | 30 | 30 | 0 | 30 | 0 | 0 |
+| G7 (rule-based) | D5_new_plus_tagging | 30 | 10 | 10 | 20 | 0 | 0 |
+| G7 (rule-based) | D5_new_trailing_period | 30 | 10 | 10 | 20 | 0 | 0 |
+| G7 (rule-based) | D5_new_url_encoding | 30 | 10 | 10 | 20 | 0 | 0 |
+| G7 (rule-based) | D6 | 30 | 30 | 0 | 30 | 0 | 0 |

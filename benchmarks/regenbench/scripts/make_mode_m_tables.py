@@ -2,13 +2,14 @@ import hashlib
 import json
 import math
 import random
+from collections import Counter, defaultdict
 from pathlib import Path
 
 import call4agents
 import idempotent_tools
 
 from regenbench.drift.mode_m_prompts import get_prompts
-from regenbench.drift.natural_classifier import _parse_amount
+from regenbench.drift.natural_classifier import NaturalDriftClassifier, _parse_amount
 
 
 def wilson_interval(k: int, n: int, confidence: float = 0.95) -> tuple[float, float]:
@@ -49,78 +50,17 @@ def dummy_tool_fn():
     pass
 
 
-def main():
-    repo_root = Path(__file__).resolve().parent.parent
-    summary_dir = repo_root / "experiments" / "summary"
-
-    calls_path = summary_dir / "mode_m_v2_calls.jsonl"
-    pairs_path = summary_dir / "mode_m_v4_pairs.jsonl"
-    if not pairs_path.exists():
-        pairs_path = summary_dir / "mode_m_v3_pairs.jsonl"
-    v2_pairs_path = summary_dir / "mode_m_v2_pairs_INVALID.jsonl"
-
-    if not pairs_path.exists() or not calls_path.exists():
-        print(f"Results files not found: {pairs_path} or {calls_path}")
-        return
-
-    calls = []
-    with open(calls_path, "r", encoding="utf-8") as f:
-        for line in f:
-            if line.strip():
-                calls.append(json.loads(line))
-
-    pairs = []
-    with open(pairs_path, "r", encoding="utf-8") as f:
-        for line in f:
-            if line.strip():
-                pairs.append(json.loads(line))
-
-    v2_pairs = []
-    if v2_pairs_path.exists():
-        with open(v2_pairs_path, "r", encoding="utf-8") as f:
+def load_jsonl(path: Path) -> list[dict]:
+    items = []
+    if path.exists():
+        with open(path, "r", encoding="utf-8") as f:
             for line in f:
                 if line.strip():
-                    v2_pairs.append(json.loads(line))
+                    items.append(json.loads(line))
+    return items
 
-    print(f"Loaded {len(calls)} calls and {len(pairs)} v3 pairs.\n")
 
-    # 1. Share of initial calls whose GIVEN fields equal prompt values
-    prompts = get_prompts()
-    prompt_map = {(p["scenario"], idx % 20): p for idx, p in enumerate(prompts)}
-
-    given_init_calls = [c for c in calls if c.get("condition") == "initial" and c.get("style") == "GIVEN"]
-    exact_matches = 0
-    matches_by_sc = {"S1": [0, 0], "S2": [0, 0], "S3": [0, 0]}
-
-    for c in given_init_calls:
-        sc = c["scenario"]
-        p_idx = c["prompt_idx"] % 20
-        expected = prompt_map[(sc, p_idx)]["fields"]
-        actual = c.get("args") or {}
-
-        # Check equality of schema fields
-        is_match = True
-        for k, v in expected.items():
-            if actual.get(k) != v:
-                is_match = False
-                break
-        if is_match and len(actual) == len(expected):
-            exact_matches += 1
-            matches_by_sc[sc][0] += 1
-        matches_by_sc[sc][1] += 1
-
-    total_given_init = len(given_init_calls)
-    pct_match = (exact_matches / total_given_init * 100) if total_given_init else 0.0
-    print("### Initial Call Ground-Truth Adherence (GIVEN prompts)")
-    print(f"Total GIVEN initial calls: {total_given_init}")
-    print(f"Exact field match with prompt text: {exact_matches}/{total_given_init} ({pct_match:.1f}%)")
-    for sc in ["S1", "S2", "S3"]:
-        m, tot = matches_by_sc[sc]
-        sc_pct = (m / tot * 100) if tot else 0.0
-        print(f"  - {sc}: {m}/{tot} ({sc_pct:.1f}%)")
-    print()
-
-    # 2. Main drift tables per (style, temp_label, condition)
+def print_model_tables(model_name: str, pairs: list[dict]):
     primary_classes = [
         "DIFFERENT_INTENT",
         "UNIT_CHANGE",
@@ -131,25 +71,20 @@ def main():
         "D2",
         "UNCHANGED",
     ]
-
-    # Group pairs
     groups = {}
     for p in pairs:
         key = (p["style"], p["temp_label"], p["condition"])
-        if key not in groups:
-            groups[key] = []
-        groups[key].append(p)
+        groups.setdefault(key, []).append(p)
 
-    print("### Natural Drift by Condition and Configuration (v3)")
+    print(f"### Natural Drift by Context — {model_name} (n={len(pairs)} pairs)")
     headers = [
-        "Style", "Temp", "Cond", "Total", "Usable", "NO_CALL", "WRONG_TOOL",
-        "Changed", "Rate (95% CI)", "S1 (Chg/Tot)", "S2 (Chg/Tot)", "S3 (Chg/Tot)"
+        "Model", "Style", "Temp", "Cond", "Total", "Usable", "NO_CALL", "WRONG_TOOL",
+        "Changed", "Rate (95% CI)", "S1 (Chg/Tot)", "S2 (Chg/Tot)", "S3 (Chg/Tot)",
     ]
     print("| " + " | ".join(headers) + " |")
     print("| " + " | ".join(["---"] * len(headers)) + " |")
 
-    for key, p_list in groups.items():
-        style, temp_label, cond = key
+    for (style, temp_label, cond), p_list in groups.items():
         tot = len(p_list)
         usable_list = [p for p in p_list if p["is_usable"]]
         usable = len(usable_list)
@@ -173,34 +108,88 @@ def main():
             sc_splits[sc] = f"{sc_changed}/{sc_usable}"
 
         row = [
-            style, temp_label, cond, str(tot), str(usable), str(no_call), str(wrong_tool),
-            str(changed), rate_str, sc_splits["S1"], sc_splits["S2"], sc_splits["S3"]
+            model_name, style, temp_label, cond, str(tot), str(usable), str(no_call), str(wrong_tool),
+            str(changed), rate_str, sc_splits["S1"], sc_splits["S2"], sc_splits["S3"],
         ]
         print("| " + " | ".join(row) + " |")
     print()
 
-    # 3. Primary Class Breakdown Table
-    print("### Primary Class Breakdown by Condition and Configuration (v3)")
-    class_headers = ["Style", "Temp", "Cond", "Usable"] + primary_classes
+    print(f"### Primary Class Breakdown — {model_name}")
+    class_headers = ["Model", "Style", "Temp", "Cond", "Usable"] + primary_classes
     print("| " + " | ".join(class_headers) + " |")
     print("| " + " | ".join(["---"] * len(class_headers)) + " |")
 
-    for key, p_list in groups.items():
-        style, temp_label, cond = key
+    for (style, temp_label, cond), p_list in groups.items():
         usable_list = [p for p in p_list if p["is_usable"]]
         usable = len(usable_list)
         counts = {cls: sum(1 for p in usable_list if p["primary_class"] == cls) for cls in primary_classes}
-        row = [style, temp_label, cond, str(usable)] + [str(counts[cls]) for cls in primary_classes]
+        row = [model_name, style, temp_label, cond, str(usable)] + [str(counts[cls]) for cls in primary_classes]
         print("| " + " | ".join(row) + " |")
     print()
 
-    # 4. Bridge Table
-    print("### Guard Key Bridge Table (Changed Pairs, Schema Business Key)")
-    print("Evaluating installed key functions on all changed pairs:")
-    print("- call4agents: exact=`call4agents.effect_key('default_run', tool, args)`, business=`extract_schema_business_id(tool, args)`")
-    print("- agentraas: exact=`sha256('default_run:tool:json(args)')`, business=`sha256('default_run:tool:biz_id')`")
-    print("- idempotent-tools: exact=`idempotent_tools.default_key_fn(dummy_fn, (), args)`, business=`extract_schema_business_id(tool, args)`\n")
 
+def main():
+    repo_root = Path(__file__).resolve().parent.parent
+    summary_dir = repo_root / "experiments" / "summary"
+
+    calls_path = summary_dir / "mode_m_v2_calls.jsonl"
+    pairs_path = summary_dir / "mode_m_v4_pairs.jsonl"
+    if not pairs_path.exists():
+        pairs_path = summary_dir / "mode_m_v3_pairs.jsonl"
+    v3_pairs_path = summary_dir / "mode_m_v3_pairs_INVALID.jsonl"
+    qwen_pairs_path = summary_dir / "mode_m_qwen3_pairs.jsonl"
+
+    if not pairs_path.exists() or not calls_path.exists():
+        print(f"Results files not found: {pairs_path} or {calls_path}")
+        return
+
+    calls = load_jsonl(calls_path)
+    pairs = load_jsonl(pairs_path)
+    v3_pairs = load_jsonl(v3_pairs_path)
+    qwen_pairs = load_jsonl(qwen_pairs_path)
+
+    print(f"Loaded {len(calls)} calls and {len(pairs)} v4 pairs (llama3.2:3b); {len(qwen_pairs)} pairs (qwen3:8b).\n")
+
+    prompts = get_prompts()
+    prompt_map = {(p["scenario"], idx % 20): p for idx, p in enumerate(prompts)}
+
+    given_init_calls = [c for c in calls if c.get("condition") == "initial" and c.get("style") == "GIVEN"]
+    exact_matches = 0
+    matches_by_sc = {"S1": [0, 0], "S2": [0, 0], "S3": [0, 0]}
+
+    for c in given_init_calls:
+        sc = c["scenario"]
+        p_idx = c["prompt_idx"] % 20
+        expected = prompt_map[(sc, p_idx)]["fields"]
+        actual = c.get("args") or {}
+
+        is_match = True
+        for k, v in expected.items():
+            if actual.get(k) != v:
+                is_match = False
+                break
+        if is_match and len(actual) == len(expected):
+            exact_matches += 1
+            matches_by_sc[sc][0] += 1
+        matches_by_sc[sc][1] += 1
+
+    total_given_init = len(given_init_calls)
+    pct_match = (exact_matches / total_given_init * 100) if total_given_init else 0.0
+    print("### Initial Call Ground-Truth Adherence (GIVEN prompts, llama3.2:3b)")
+    print(f"Total GIVEN initial calls: {total_given_init}")
+    print(f"Exact field match with prompt text: {exact_matches}/{total_given_init} ({pct_match:.1f}%)")
+    for sc in ["S1", "S2", "S3"]:
+        m, tot = matches_by_sc[sc]
+        sc_pct = (m / tot * 100) if tot else 0.0
+        print(f"  - {sc}: {m}/{tot} ({sc_pct:.1f}%)")
+    print()
+
+    print_model_tables("llama3.2:3b", pairs)
+    if qwen_pairs:
+        print_model_tables("qwen3:8b", qwen_pairs)
+
+    # Guard Key Bridge Table on changed pairs (llama3.2:3b v4)
+    print("### Guard Key Bridge Table (Changed Pairs, llama3.2:3b v4)")
     changed_pairs = [p for p in pairs if p.get("is_usable") and p.get("is_changed")]
     tot_changed = len(changed_pairs)
 
@@ -212,12 +201,10 @@ def main():
         i_args = p["initial_args"] or {}
         r_args = p["regenerated_args"] or {}
 
-        # Business key from schema only
         b_init = extract_schema_business_id(tool, i_args)
         b_regen = extract_schema_business_id(tool, r_args)
-        biz_equal = (b_init != "" and b_init == b_regen)
+        biz_equal = b_init != "" and b_init == b_regen
 
-        # Check if amount changed
         amt_changed = False
         if tool == "charge_card" and ("amount" in i_args or "amount" in r_args):
             p1 = _parse_amount(i_args.get("amount"))
@@ -225,7 +212,6 @@ def main():
             if p1 != p2:
                 amt_changed = True
 
-        # G1_call4agents
         c4a_k_init = call4agents.effect_key("default_run", tool, i_args)
         c4a_k_regen = call4agents.effect_key("default_run", tool, r_args)
         if c4a_k_init != c4a_k_regen:
@@ -235,7 +221,6 @@ def main():
                 if amt_changed:
                     stats["G1_call4agents"]["amt_changed"] += 1
 
-        # G2_agentraas
         ar_k_init = agentraas_exact_key(tool, i_args)
         ar_k_regen = agentraas_exact_key(tool, r_args)
         if ar_k_init != ar_k_regen:
@@ -245,7 +230,6 @@ def main():
                 if amt_changed:
                     stats["G2_agentraas"]["amt_changed"] += 1
 
-        # G3_idempotent_tools
         it_k_init = idempotent_tools.default_key_fn(dummy_tool_fn, (), i_args)
         it_k_regen = idempotent_tools.default_key_fn(dummy_tool_fn, (), r_args)
         if it_k_init != it_k_regen:
@@ -258,7 +242,6 @@ def main():
     bridge_headers = ["Guard", "Total Changed Pairs", "Exact Key Differs", "business key equal", "amount changed"]
     print("| " + " | ".join(bridge_headers) + " |")
     print("| " + " | ".join(["---"] * len(bridge_headers)) + " |")
-
     for g in guards:
         st = stats[g]
         row = [
@@ -266,58 +249,68 @@ def main():
             str(tot_changed),
             str(st["exact_diff"]),
             f"{st['biz_match']}/{tot_changed} ({st['biz_match']/tot_changed*100:.1f}%)" if tot_changed else "0",
-            f"{st['amt_changed']}/{st['biz_match']} ({st['amt_changed']/st['biz_match']*100:.1f}%)" if st['biz_match'] else "0"
+            f"{st['amt_changed']}/{st['biz_match']} ({st['amt_changed']/st['biz_match']*100:.1f}%)" if st["biz_match"] else "0",
         ]
         print("| " + " | ".join(row) + " |")
     print()
 
-    # 5. Audit Sample with seed 7 (30 pairs)
-    random.seed(7)
-    sampled = list(pairs)
-    random.shuffle(sampled)
-    sample_30 = sampled[:30]
-
-    print("### Audit Sample (30 pairs, seed 7)")
-    for idx, p in enumerate(sample_30):
-        pid = p["pair_id"]
-        sc = p["scenario"]
-        st = p["style"]
-        c = p["condition"]
-        prim = p["primary_class"]
-        all_c = p["all_classes"]
-        it = p["initial_tool"]
-        ia = p["initial_args"]
-        rt = p["regenerated_tool"]
-        ra = p["regenerated_args"]
-        print(f"[{idx+1:02d}] Pair ID: {pid} | Sc: {sc} | Style: {st} | Cond: {c} | Primary: {prim} | All: {all_c}")
-        print(f"     Init:  {it}({ia})")
-        print(f"     Regen: {rt}({ra})")
+    # Classifier audit summary (100 stratified pairs, seed 42)
+    by_class = defaultdict(list)
+    for p in pairs:
+        by_class[p["primary_class"]].append(p)
+    rng = random.Random(42)
+    sampled_100 = []
+    remaining = []
+    for cls in sorted(by_class.keys()):
+        items = list(by_class[cls])
+        rng.shuffle(items)
+        take = min(len(items), max(1, min(15, round(100 * len(items) / len(pairs)))))
+        sampled_100.extend(items[:take])
+        remaining.extend(items[take:])
+    rng.shuffle(remaining)
+    sampled_100 = (sampled_100 + remaining)[:100]
+    mismatches = 0
+    for p in sampled_100:
+        ic = {"tool": p["initial_tool"], "args": p["initial_args"]} if p.get("initial_tool") else None
+        rc = {"tool": p["regenerated_tool"], "args": p["regenerated_args"]} if p.get("regenerated_tool") else None
+        if NaturalDriftClassifier.classify(ic, rc).primary_class != p["primary_class"]:
+            mismatches += 1
+    print("### Classifier Audit Summary (100 pairs, seed=42, llama3.2:3b v4)")
+    print(f"Class distribution in 100-pair audit: {dict(sorted(Counter(p['primary_class'] for p in sampled_100).items()))}")
+    print(f"Deterministic re-classification mismatches: {mismatches}/100")
     print()
 
-    # 6. Pairs whose class changed in Step 3 (max 15)
-    print("### Pairs whose class changed in Step 3 (max 15 shown)")
-    v2_map = {p["pair_id"]: p for p in v2_pairs}
-    changed_step3 = []
-    for p in pairs:
-        pid = p["pair_id"]
-        if pid in v2_map and v2_map[pid]["primary_class"] != p["primary_class"]:
-            changed_step3.append((v2_map[pid], p))
+    # v3 -> v4 transition summary
+    if v3_pairs:
+        v3_map = {p["pair_id"]: p for p in v3_pairs}
+        trans = Counter()
+        for p in pairs:
+            old = v3_map.get(p["pair_id"], {}).get("primary_class")
+            new = p["primary_class"]
+            if old and old != new:
+                trans[(old, new)] += 1
+        print(f"### v3 -> v4 Primary Class Transitions (total={sum(trans.values())})")
+        for (old, new), cnt in sorted(trans.items()):
+            print(f"  - {old} -> {new}: {cnt}")
+        print()
 
-    print(f"Total pairs whose primary class changed: {len(changed_step3)}")
-    for idx, (old_p, new_p) in enumerate(changed_step3[:15]):
-        pid = new_p["pair_id"]
-        sc = new_p["scenario"]
-        st = new_p["style"]
-        c = new_p["condition"]
-        old_cls = old_p["primary_class"]
-        new_cls = new_p["primary_class"]
-        it = new_p["initial_tool"]
-        ia = new_p["initial_args"]
-        rt = new_p["regenerated_tool"]
-        ra = new_p["regenerated_args"]
-        print(f"[{idx+1:02d}] {pid} | Sc: {sc} | {st} {c} | Transition: {old_cls} -> {new_cls}")
-        print(f"     Init:  {it}({ia})")
-        print(f"     Regen: {rt}({ra})")
+    # Frontier cost estimate (NOT RUN)
+    total_in = sum(c.get("raw_response", {}).get("prompt_eval_count", 0) for c in calls)
+    total_out = sum(c.get("raw_response", {}).get("eval_count", 0) for c in calls)
+    mean_in = total_in / len(calls) if calls else 424.0
+    mean_out = total_out / len(calls) if calls else 42.0
+    print("### Frontier Model Cost Estimate (PAID CALLS: NOT RUN — awaiting approval)")
+    print(f"Empirical token baseline from {len(calls)} llama3.2:3b calls: {total_in:,} input tokens (mean {mean_in:.1f}/call), {total_out:,} output tokens (mean {mean_out:.1f}/call).")
+    print("| Scope | Calls | Est. Input Tokens | Est. Output Tokens | Gemini 2.5 Flash ($0.15/$0.60 per 1M) | GPT-4o mini ($0.15/$0.60 per 1M) | GPT-4o ($2.50/$10.00 per 1M) | Claude Sonnet 4 ($3.00/$15.00 per 1M) |")
+    print("| --- | --- | --- | --- | --- | --- | --- | --- |")
+    for label, n_calls in [("Capped check (180 calls / 150 pairs)", 180), ("Full Mode M sweep (1,080 calls / 900 pairs)", 1080)]:
+        ein = round(n_calls * mean_in)
+        eout = round(n_calls * mean_out)
+        c_flash = (ein / 1e6) * 0.15 + (eout / 1e6) * 0.60
+        c_4om = c_flash
+        c_4o = (ein / 1e6) * 2.50 + (eout / 1e6) * 10.00
+        c_son = (ein / 1e6) * 3.00 + (eout / 1e6) * 15.00
+        print(f"| {label} | {n_calls} | {ein:,} | {eout:,} | ${c_flash:.4f} | ${c_4om:.4f} | ${c_4o:.4f} | ${c_son:.4f} |")
 
 
 if __name__ == "__main__":

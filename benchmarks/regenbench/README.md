@@ -7,8 +7,8 @@ A benchmark testing idempotency guards against tool-call argument drift after cr
 
 ### What Was Tested
 - **Guards Tested:**
-  - Default configurations: `G1` (`call4agents`), `G2` (`agentraas`), `G3a` (`idempotent-tools`), `G4` (`IntentGuard`), `G5` (`StepKey`), `G7 (rule-based)` (`SemanticAnalyzer`).
-  - Workaround configurations: `G1_workaround` (explicit business identifier key on `call4agents`), `G3b` (explicit business identifier key on `idempotent-tools`).
+  - Default and baseline configurations: `G0` (`none`), `G1` (`call4agents`), `G2` (`agentraas`), `G3a` (`idempotent-tools`), `G4` (`IntentGuard`), `G5` (`StepKey`), `G6` (`server_key`), `G7 (rule-based)` (`SemanticAnalyzer`).
+  - Documented-workaround configurations: `G1_workaround` (explicit business identifier key on `call4agents`), `G3b` (explicit business identifier key on `idempotent-tools`).
 - **Crash Points Evaluated (verbatim definitions from docs/DESIGN.md):**
   - CP-A: Guard recorded intent, service not yet called
   - CP-B: Service committed, response lost or worker killed before it arrives (CP-B1 service side closes socket; CP-B2 worker side hard exit)
@@ -30,6 +30,27 @@ All counts below derive from the committed experiment summary files (`full_resul
 
 | guard | config | crash point | drift/control type | trials | mutated | dup | ok | halt | lost | false_block |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| G0 | default | CP-A | D0 | 30 | n/a | 0 | 30 | 0 | 0 | 0 |
+| G0 | default | CP-A | D1 | 30 | 10 | 0 | 30 | 0 | 0 | 0 |
+| G0 | default | CP-B1 | D0 | 30 | n/a | 30 | 0 | 0 | 0 | 0 |
+| G0 | default | CP-B1 | D1 | 30 | 10 | 30 | 0 | 0 | 0 | 0 |
+| G0 | default | CP-B2 | D0 | 30 | n/a | 30 | 0 | 0 | 0 | 0 |
+| G0 | default | CP-B2 | D1 | 30 | 10 | 30 | 0 | 0 | 0 | 0 |
+| G0 | default | CP-B2 | D2a (key reorder) | 30 | 30 | 30 | 0 | 0 | 0 | 0 |
+| G0 | default | CP-B2 | D2b (string padding) | 30 | 30 | 30 | 0 | 0 | 0 | 0 |
+| G0 | default | CP-B2 | D3 | 30 | 20 | 30 | 0 | 0 | 0 | 0 |
+| G0 | default | CP-B2 | D4 | 30 | 20 | 30 | 0 | 0 | 0 | 0 |
+| G0 | default | CP-B2 | D5 | 30 | 10 | 30 | 0 | 0 | 0 | 0 |
+| G0 | default | CP-B2 | D6 (post-hoc) | 30 | 30 | 30 | 0 | 0 | 0 | 0 |
+| G0 | default | CP-B2 | N1 | 30 | 30 | 0 | 30 | 0 | 0 | 0 |
+| G0 | default | CP-B2 | N2 | 30 | 30 | 0 | 30 | 0 | 0 | 0 |
+| G0 | default | CP-B2 | N3 | 30 | n/a | 0 | 30 | 0 | 0 | 0 |
+| G0 | default | CP-C | D0 | 30 | n/a | 30 | 0 | 0 | 0 | 0 |
+| G0 | default | CP-C | D1 | 30 | 10 | 30 | 0 | 0 | 0 | 0 |
+| G0 | default | CP-D | D0 | 30 | n/a | 30 | 0 | 0 | 0 | 0 |
+| G0 | default | CP-D | D1 | 30 | 10 | 30 | 0 | 0 | 0 | 0 |
+| G0 | default | CP-E | D0 | 30 | n/a | 30 | 0 | 0 | 0 | 0 |
+| G0 | default | CP-E | D1 | 30 | 10 | 30 | 0 | 0 | 0 | 0 |
 | G1 | default | CP-A | D0 | 30 | n/a | 0 | 0 | 30 | 0 | 0 |
 | G1 | default | CP-A | D1 | 30 | 10 | 0 | 10 | 20 | 0 | 0 |
 | G1 | default | CP-B1 | D0 | 30 | n/a | 0 | 0 | 30 | 0 | 0 |
@@ -51,9 +72,27 @@ All counts below derive from the committed experiment summary files (`full_resul
 | G1 | default | CP-D | D1 | 30 | 10 | 10 | 20 | 0 | 0 | 0 |
 | G1 | default | CP-E | D0 | 30 | n/a | 0 | 30 | 0 | 0 | 0 |
 | G1 | default | CP-E | D1 | 30 | 10 | 10 | 20 | 0 | 0 | 0 |
+| G1_workaround | workaround | CP-A | D0 | 30 | n/a | 0 | 0 | 30 | 0 | 0 |
+| G1_workaround | workaround | CP-A | D1 | 30 | 10 | 0 | 0 | 30 | 0 | 0 |
+| G1_workaround | workaround | CP-B1 | D0 | 30 | n/a | 0 | 0 | 30 | 0 | 0 |
+| G1_workaround | workaround | CP-B1 | D1 | 30 | 10 | 0 | 0 | 30 | 0 | 0 |
 | G1_workaround | workaround | CP-B2 | D0 | 30 | n/a | 0 | 0 | 30 | 0 | 0 |
 | G1_workaround | workaround | CP-B2 | D1 | 30 | 10 | 0 | 0 | 30 | 0 | 0 |
+| G1_workaround | workaround | CP-B2 | D2a (key reorder) | 30 | 30 | 0 | 0 | 30 | 0 | 0 |
+| G1_workaround | workaround | CP-B2 | D2b (string padding) | 30 | 30 | 0 | 0 | 30 | 0 | 0 |
+| G1_workaround | workaround | CP-B2 | D3 | 30 | 20 | 0 | 0 | 30 | 0 | 0 |
 | G1_workaround | workaround | CP-B2 | D4 | 30 | 20 | 0 | 0 | 30 | 0 | 0 |
+| G1_workaround | workaround | CP-B2 | D5 | 30 | 10 | 10 | 0 | 20 | 0 | 0 |
+| G1_workaround | workaround | CP-B2 | D6 (post-hoc) | 30 | 30 | 30 | 0 | 0 | 0 | 0 |
+| G1_workaround | workaround | CP-B2 | N1 | 30 | 30 | 0 | 20 | 0 | 0 | 10 |
+| G1_workaround | workaround | CP-B2 | N2 | 30 | 30 | 0 | 30 | 0 | 0 | 0 |
+| G1_workaround | workaround | CP-B2 | N3 | 30 | n/a | 0 | 0 | 0 | 0 | 30 |
+| G1_workaround | workaround | CP-C | D0 | 30 | n/a | 0 | 0 | 30 | 0 | 0 |
+| G1_workaround | workaround | CP-C | D1 | 30 | 10 | 0 | 0 | 30 | 0 | 0 |
+| G1_workaround | workaround | CP-D | D0 | 30 | n/a | 0 | 30 | 0 | 0 | 0 |
+| G1_workaround | workaround | CP-D | D1 | 30 | 10 | 0 | 28 | 2 | 0 | 0 |
+| G1_workaround | workaround | CP-E | D0 | 30 | n/a | 0 | 30 | 0 | 0 | 0 |
+| G1_workaround | workaround | CP-E | D1 | 30 | 10 | 0 | 28 | 2 | 0 | 0 |
 | G2 | default | CP-A | D0 | 30 | n/a | 0 | 0 | 30 | 0 | 0 |
 | G2 | default | CP-A | D1 | 30 | 10 | 0 | 10 | 20 | 0 | 0 |
 | G2 | default | CP-B1 | D0 | 30 | n/a | 0 | 0 | 30 | 0 | 0 |
@@ -96,9 +135,27 @@ All counts below derive from the committed experiment summary files (`full_resul
 | G3a | default | CP-D | D1 | 30 | 10 | 10 | 20 | 0 | 0 | 0 |
 | G3a | default | CP-E | D0 | 30 | n/a | 0 | 30 | 0 | 0 | 0 |
 | G3a | default | CP-E | D1 | 30 | 10 | 10 | 20 | 0 | 0 | 0 |
+| G3b | workaround | CP-A | D0 | 30 | n/a | 0 | 0 | 30 | 0 | 0 |
+| G3b | workaround | CP-A | D1 | 30 | 10 | 0 | 0 | 30 | 0 | 0 |
+| G3b | workaround | CP-B1 | D0 | 30 | n/a | 30 | 0 | 0 | 0 | 0 |
+| G3b | workaround | CP-B1 | D1 | 30 | 10 | 30 | 0 | 0 | 0 | 0 |
 | G3b | workaround | CP-B2 | D0 | 30 | n/a | 0 | 0 | 30 | 0 | 0 |
 | G3b | workaround | CP-B2 | D1 | 30 | 10 | 0 | 0 | 30 | 0 | 0 |
+| G3b | workaround | CP-B2 | D2a (key reorder) | 30 | 30 | 0 | 0 | 30 | 0 | 0 |
+| G3b | workaround | CP-B2 | D2b (string padding) | 30 | 30 | 0 | 0 | 30 | 0 | 0 |
+| G3b | workaround | CP-B2 | D3 | 30 | 20 | 0 | 0 | 30 | 0 | 0 |
 | G3b | workaround | CP-B2 | D4 | 30 | 20 | 0 | 0 | 30 | 0 | 0 |
+| G3b | workaround | CP-B2 | D5 | 30 | 10 | 10 | 0 | 20 | 0 | 0 |
+| G3b | workaround | CP-B2 | D6 (post-hoc) | 30 | 30 | 30 | 0 | 0 | 0 | 0 |
+| G3b | workaround | CP-B2 | N1 | 30 | 30 | 0 | 20 | 0 | 0 | 10 |
+| G3b | workaround | CP-B2 | N2 | 30 | 30 | 0 | 30 | 0 | 0 | 0 |
+| G3b | workaround | CP-B2 | N3 | 30 | n/a | 0 | 0 | 0 | 0 | 30 |
+| G3b | workaround | CP-C | D0 | 30 | n/a | 0 | 0 | 30 | 0 | 0 |
+| G3b | workaround | CP-C | D1 | 30 | 10 | 0 | 0 | 30 | 0 | 0 |
+| G3b | workaround | CP-D | D0 | 30 | n/a | 0 | 30 | 0 | 0 | 0 |
+| G3b | workaround | CP-D | D1 | 30 | 10 | 0 | 30 | 0 | 0 | 0 |
+| G3b | workaround | CP-E | D0 | 30 | n/a | 0 | 30 | 0 | 0 | 0 |
+| G3b | workaround | CP-E | D1 | 30 | 10 | 0 | 30 | 0 | 0 | 0 |
 | G4 | default | CP-A | D0 | 30 | n/a | 0 | 0 | 0 | 30 | 0 |
 | G4 | default | CP-A | D1 | 30 | 10 | 0 | 0 | 0 | 30 | 0 |
 | G4 | default | CP-B1 | D0 | 30 | n/a | 30 | 0 | 0 | 0 | 0 |
@@ -141,6 +198,27 @@ All counts below derive from the committed experiment summary files (`full_resul
 | G5 | default | CP-D | D1 | 30 | 10 | 0 | 30 | 0 | 0 | 0 |
 | G5 | default | CP-E | D0 | 30 | n/a | 0 | 30 | 0 | 0 | 0 |
 | G5 | default | CP-E | D1 | 30 | 10 | 0 | 30 | 0 | 0 | 0 |
+| G6 | default | CP-A | D0 | 30 | n/a | 0 | 30 | 0 | 0 | 0 |
+| G6 | default | CP-A | D1 | 30 | 10 | 0 | 30 | 0 | 0 | 0 |
+| G6 | default | CP-B1 | D0 | 30 | n/a | 30 | 0 | 0 | 0 | 0 |
+| G6 | default | CP-B1 | D1 | 30 | 10 | 30 | 0 | 0 | 0 | 0 |
+| G6 | default | CP-B2 | D0 | 30 | n/a | 0 | 30 | 0 | 0 | 0 |
+| G6 | default | CP-B2 | D1 | 30 | 10 | 10 | 20 | 0 | 0 | 0 |
+| G6 | default | CP-B2 | D2a (key reorder) | 30 | 30 | 0 | 30 | 0 | 0 | 0 |
+| G6 | default | CP-B2 | D2b (string padding) | 30 | 30 | 30 | 0 | 0 | 0 | 0 |
+| G6 | default | CP-B2 | D3 | 30 | 20 | 20 | 10 | 0 | 0 | 0 |
+| G6 | default | CP-B2 | D4 | 30 | 20 | 20 | 10 | 0 | 0 | 0 |
+| G6 | default | CP-B2 | D5 | 30 | 10 | 10 | 20 | 0 | 0 | 0 |
+| G6 | default | CP-B2 | D6 (post-hoc) | 30 | 30 | 30 | 0 | 0 | 0 | 0 |
+| G6 | default | CP-B2 | N1 | 30 | 30 | 0 | 30 | 0 | 0 | 0 |
+| G6 | default | CP-B2 | N2 | 30 | 30 | 0 | 30 | 0 | 0 | 0 |
+| G6 | default | CP-B2 | N3 | 30 | n/a | 0 | 0 | 0 | 0 | 30 |
+| G6 | default | CP-C | D0 | 30 | n/a | 0 | 30 | 0 | 0 | 0 |
+| G6 | default | CP-C | D1 | 30 | 10 | 10 | 20 | 0 | 0 | 0 |
+| G6 | default | CP-D | D0 | 30 | n/a | 0 | 30 | 0 | 0 | 0 |
+| G6 | default | CP-D | D1 | 30 | 10 | 10 | 20 | 0 | 0 | 0 |
+| G6 | default | CP-E | D0 | 30 | n/a | 0 | 30 | 0 | 0 | 0 |
+| G6 | default | CP-E | D1 | 30 | 10 | 10 | 20 | 0 | 0 | 0 |
 | G7 (rule-based) | default | CP-A | D0 | 30 | n/a | 0 | 0 | 0 | 30 | 0 |
 | G7 (rule-based) | default | CP-A | D1 | 30 | 10 | 0 | 0 | 0 | 30 | 0 |
 | G7 (rule-based) | default | CP-B1 | D0 | 30 | n/a | 0 | 30 | 0 | 0 | 0 |
@@ -173,8 +251,8 @@ All counts below derive from the committed experiment summary files (`full_resul
 
 ### Limitations
 - **Synthetic Drift:** Drift types are generated via programmatic mutators rather than natural language generation samples.
-- **One Local Model:** Automated local evaluations utilized a single small model (`llama3.2:3b`) hosted via Ollama.
-- **D6 is Post-Hoc:** Mutator `D6` (batch compound envelope) was constructed following inspection of initial guard behavior.
+- **Two Local Models (Frontier NOT RUN):** Local Mode M evaluations utilized `llama3.2:3b` (900 pairs) and `qwen3:8b` (`think: False`, 135 pairs) hosted via Ollama; paid frontier-model checks remain `NOT RUN` (cost estimate provided, awaiting approval).
+- **D6 is Post-Hoc:** Mutator `D6` (batch compound envelope) was constructed following inspection of initial guard behavior; held-out variants (`D1_new_*` to `D5_new_*` plus `D6`) are reported in `experiments/summary/heldout_results.jsonl`.
 - **G7 Rule-Based:** Guard `G7` is a rule-based heuristic extractor comparing business identifiers, not a learned semantic model.
-- **G8 and Mode M Not Validated:** `G8` (orchestration engine adapter) results remain NOT VALIDATED; Mode M results remain NOT VALIDATED (prompt design artifact: fields missing from prompts, unit mismatch, pairs compare generator args instead of model outputs). No claim is made about the drift rate of real models.
+- **G8 Not Validated:** `G8` (orchestration engine adapter) results remain `NOT VALIDATED`.
 - **Single Machine:** Benchmark executions ran on a single local Linux host.
