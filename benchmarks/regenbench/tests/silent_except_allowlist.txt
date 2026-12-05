@@ -14,7 +14,7 @@ regenbench/guards/intentguard/guard.py:135 - ignore error if swallowed tracker f
 regenbench/guards/intentguard/normalize.py:17 - ignore error if swallowed tracker fails during recording in normalizer
 regenbench/harness/runner.py:126 - ignore process termination failure when cleaning up worker process
 regenbench/harness/runner.py:134 - ignore wait timeout exception when killing worker process
-regenbench/harness/worker.py:149 - ignore socket closure exception during worker tear-down
-regenbench/harness/worker.py:171 - extract exception type name for ledger without re-raising to record crash
-regenbench/harness/worker.py:185 - ignore failure when saving final worker ledger state
+regenbench/harness/worker.py:154 - ignore socket closure exception during worker tear-down
+regenbench/harness/worker.py:176 - extract exception type name for ledger without re-raising to record crash
+regenbench/harness/worker.py:190 - ignore failure when saving final worker ledger state
 regenbench/services/server.py:77 - ignore socket shutdown error when stopping mock server
