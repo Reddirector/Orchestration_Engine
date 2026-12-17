@@ -88,3 +88,23 @@ def test_key_cp_e_retries_three_times_and_deduplicates_server_side(tmp_path: Pat
     assert res.target_outcome == TargetOutcome.OK
     assert res.control_outcome == ControlOutcome.OK
 
+
+def test_mutated_sent_column_helper() -> None:
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    from run_g8_full_v2 import add_mutated_sent_column
+    import pandas as pd
+
+    df = pd.DataFrame(
+        [
+            {"drift_type": "D0", "requests_w2": 1},
+            {"drift_type": "D1", "requests_w2": 1},
+            {"drift_type": "D1", "requests_w2": 0},
+            {"drift_type": "N1", "requests_w2": 1},
+            {"drift_type": "N1", "requests_w2": 0},
+        ]
+    )
+    out = add_mutated_sent_column(df)
+    assert list(out["mutated_sent"]) == [False, True, False, True, False]
+
