@@ -10,6 +10,8 @@ from pathlib import Path
 import pytest
 
 from orchestration_engine import resolve_in_doubt
+from orchestration_engine.dead_letter import DeadLetterQueue, create_dlq_hook
+from orchestration_engine.errors import OrchestrationError
 from orchestration_engine.models import (
     RetryPolicy,
     Task,
@@ -20,6 +22,7 @@ from orchestration_engine.models import (
 )
 from orchestration_engine.persistence import get_connection, get_run_history
 from orchestration_engine.runner import resume_run, run_workflow
+from orchestration_engine.sagas import SagaStatus, compensate_saga, run_saga
 
 
 def _init_effects_db(db_path: Path) -> None:
@@ -421,3 +424,300 @@ def test_known_failure_still_retries_and_default_retry_unchanged(tmp_path: Path)
     assert t_halt.state == TaskState.SUCCEEDED
     assert attempts_default == [1, 2]
     assert t_def.state == TaskState.SUCCEEDED
+
+
+def test_saga_in_doubt_does_not_compensate_until_resolved(tmp_path: Path) -> None:
+    engine_db = tmp_path / "saga.db"
+    conn = get_connection(engine_db)
+    compensated_a = 0
+
+    def _comp_a(_out: object) -> None:
+        nonlocal compensated_a
+        compensated_a += 1
+
+    def _runner_halt(task: Task) -> TaskResult:
+        if task.task_id == "stepA":
+            return TaskResult(ok=True, output={"step": "A"})
+        raise RuntimeError("stepB uncertain")
+
+    # 1. Step A succeeds, step B (halt) goes IN_DOUBT -> A must NOT be compensated yet
+    t_a1 = Task(
+        task_id="stepA",
+        workflow_id="wf-saga-1",
+        name="A",
+        description="d",
+        dependencies=[],
+        state=TaskState.PENDING,
+        retry_policy=RetryPolicy(max_attempts=1, delay_seconds=0.0),
+    )
+    t_b1 = Task(
+        task_id="stepB",
+        workflow_id="wf-saga-1",
+        name="B",
+        description="d",
+        dependencies=["stepA"],
+        state=TaskState.PENDING,
+        retry_policy=RetryPolicy(max_attempts=1, delay_seconds=0.0),
+        on_uncertain="halt",
+    )
+    try:
+        res1 = run_saga(
+            Workflow("wf-saga-1", "Saga 1", "d", [t_a1, t_b1]),
+            _runner_halt,
+            {"stepA": _comp_a},
+            db_path=str(engine_db),
+        )
+        assert compensated_a == 0
+        assert t_b1.state == TaskState.IN_DOUBT
+
+        # Resolve B as succeeded -> no compensation
+        resolve_in_doubt(conn, res1.workflow_run_id, "stepB", "succeed", reason="verified")
+        status_succ = resume_run(conn, res1.workflow_run_id, _runner_halt, time.time)
+        assert status_succ == WorkflowStatus.SUCCEEDED
+        assert compensated_a == 0
+
+        # 2. Repeat with resolution = failed -> compensation runs once
+        t_a2 = Task(
+            task_id="stepA",
+            workflow_id="wf-saga-2",
+            name="A",
+            description="d",
+            dependencies=[],
+            state=TaskState.PENDING,
+            retry_policy=RetryPolicy(max_attempts=1, delay_seconds=0.0),
+        )
+        t_b2 = Task(
+            task_id="stepB",
+            workflow_id="wf-saga-2",
+            name="B",
+            description="d",
+            dependencies=["stepA"],
+            state=TaskState.PENDING,
+            retry_policy=RetryPolicy(max_attempts=1, delay_seconds=0.0),
+            on_uncertain="halt",
+        )
+        res2 = run_saga(
+            Workflow("wf-saga-2", "Saga 2", "d", [t_a2, t_b2]),
+            _runner_halt,
+            {"stepA": _comp_a},
+            db_path=str(engine_db),
+        )
+        assert compensated_a == 0
+        assert t_b2.state == TaskState.IN_DOUBT
+
+        resolve_in_doubt(conn, res2.workflow_run_id, "stepB", "fail", reason="confirmed failed")
+        comp_res = compensate_saga(conn, res2.workflow_run_id, {"stepA": _comp_a})
+        assert comp_res.status == SagaStatus.COMPENSATED
+        assert compensated_a == 1
+    finally:
+        conn.close()
+
+
+def test_dlq_replay_in_doubt_entry_does_not_execute_task(tmp_path: Path) -> None:
+    engine_db = tmp_path / "dlq_engine.db"
+    dlq_db = tmp_path / "dlq.db"
+    conn = get_connection(engine_db)
+    dlq = DeadLetterQueue(str(dlq_db))
+    hooks = create_dlq_hook(dlq, workflow_id="wf-dlq", run_id="run-dlq-1")
+
+    def _raise_uncertain(_task: Task) -> bool:
+        raise RuntimeError("uncertain crash")
+
+    t1 = Task(
+        task_id="pay",
+        workflow_id="wf-dlq",
+        name="Pay",
+        description="d",
+        dependencies=[],
+        state=TaskState.PENDING,
+        retry_policy=RetryPolicy(max_attempts=1, delay_seconds=0.0),
+        on_uncertain="halt",
+        inputs={"amount": 50},
+    )
+    try:
+        run_workflow(
+            Workflow("wf-dlq", "WF", "d", [t1]),
+            {},
+            time.time,
+            _raise_uncertain,
+            conn,
+            run_id="run-dlq-1",
+            hooks=hooks,
+        )
+        assert t1.state == TaskState.IN_DOUBT
+        msgs = dlq.list_messages(workflow_id="wf-dlq")
+        assert len(msgs) == 1
+
+        replayed = False
+
+        def _replay_fn(**_kwargs: object) -> bool:
+            nonlocal replayed
+            replayed = True
+            return True
+
+        with pytest.raises(OrchestrationError, match="in_doubt"):
+            dlq.replay(msgs[0].message_id, _replay_fn)
+        assert replayed is False
+    finally:
+        conn.close()
+
+
+def test_resolve_in_doubt_as_succeeded_persists_output_for_dependent(tmp_path: Path) -> None:
+    engine_db = tmp_path / "resolve_out.db"
+    conn = get_connection(engine_db)
+    dep_received: list[dict[str, object]] = []
+
+    def _runner(task: Task) -> TaskResult:
+        if task.task_id == "step1":
+            raise RuntimeError("uncertain")
+        dep_received.append(dict(task.inputs))
+        return TaskResult(ok=True)
+
+    t1 = Task(
+        task_id="step1",
+        workflow_id="wf-out",
+        name="Step 1",
+        description="d",
+        dependencies=[],
+        state=TaskState.PENDING,
+        retry_policy=RetryPolicy(max_attempts=1, delay_seconds=0.0),
+        on_uncertain="halt",
+    )
+    t2 = Task(
+        task_id="step2",
+        workflow_id="wf-out",
+        name="Step 2",
+        description="d",
+        dependencies=["step1"],
+        state=TaskState.PENDING,
+        retry_policy=RetryPolicy(max_attempts=1, delay_seconds=0.0),
+    )
+    try:
+        run_id = run_workflow(
+            Workflow("wf-out", "WF", "d", [t1, t2]),
+            {},
+            time.time,
+            _runner,
+            conn,
+            run_id="run-out-1",
+        )
+        assert t1.state == TaskState.IN_DOUBT
+
+        resolve_in_doubt(
+            conn,
+            run_id,
+            "step1",
+            "succeed",
+            reason="verified",
+            output={"tx_id": "tx-999"},
+        )
+        status = resume_run(conn, run_id, _runner, time.time)
+        assert status == WorkflowStatus.SUCCEEDED
+        assert dep_received == [{"step1": {"tx_id": "tx-999"}}]
+    finally:
+        conn.close()
+
+
+def test_resolve_in_doubt_retry_with_max_attempts_1_and_second_uncertain_failure(
+    tmp_path: Path,
+) -> None:
+    engine_db = tmp_path / "retry_max1.db"
+    conn = get_connection(engine_db)
+    seen_keys: list[str] = []
+    should_fail_second = True
+
+    def _runner(task: Task) -> bool:
+        seen_keys.append(task.idempotency_key)
+        if len(seen_keys) == 1:
+            raise RuntimeError("first uncertain")
+        if should_fail_second:
+            raise RuntimeError("second uncertain")
+        return True
+
+    t1 = Task(
+        task_id="pay",
+        workflow_id="wf-max1",
+        name="Pay",
+        description="d",
+        dependencies=[],
+        state=TaskState.PENDING,
+        retry_policy=RetryPolicy(max_attempts=1, delay_seconds=0.0),
+        on_uncertain="halt",
+    )
+    try:
+        run_id = run_workflow(
+            Workflow("wf-max1", "WF", "d", [t1]),
+            {},
+            time.time,
+            _runner,
+            conn,
+            run_id="run-max1-1",
+        )
+        assert t1.state == TaskState.IN_DOUBT
+
+        resolve_in_doubt(conn, run_id, "pay", "retry", reason="safe to retry once")
+        status_2 = resume_run(conn, run_id, _runner, time.time)
+        assert status_2 != WorkflowStatus.SUCCEEDED
+        assert len(seen_keys) == 2
+        assert seen_keys[0] == seen_keys[1]
+
+        ev = conn.execute(
+            "SELECT new_state FROM task_events WHERE run_id = ? AND task_id = 'pay' ORDER BY id DESC LIMIT 1",
+            (run_id,),
+        ).fetchone()
+        assert ev is not None and ev[0] == TaskState.IN_DOUBT.value
+    finally:
+        conn.close()
+
+
+def test_resolve_in_doubt_twice_or_non_in_doubt_raises(tmp_path: Path) -> None:
+    engine_db = tmp_path / "resolve_err.db"
+    conn = get_connection(engine_db)
+
+    def _runner(_task: Task) -> bool:
+        raise RuntimeError("uncertain")
+
+    t1 = Task(
+        task_id="pay",
+        workflow_id="wf-err",
+        name="Pay",
+        description="d",
+        dependencies=[],
+        state=TaskState.PENDING,
+        retry_policy=RetryPolicy(max_attempts=1, delay_seconds=0.0),
+        on_uncertain="halt",
+    )
+    t_ok = Task(
+        task_id="ok-task",
+        workflow_id="wf-ok",
+        name="OK",
+        description="d",
+        dependencies=[],
+        state=TaskState.PENDING,
+        retry_policy=RetryPolicy(max_attempts=1, delay_seconds=0.0),
+    )
+    try:
+        run_id = run_workflow(
+            Workflow("wf-err", "WF", "d", [t1]),
+            {},
+            time.time,
+            _runner,
+            conn,
+            run_id="run-err-1",
+        )
+        resolve_in_doubt(conn, run_id, "pay", "succeed", reason="first")
+        with pytest.raises(OrchestrationError, match="in_doubt"):
+            resolve_in_doubt(conn, run_id, "pay", "succeed", reason="second")
+
+        run_id_ok = run_workflow(
+            Workflow("wf-ok", "WF", "d", [t_ok]),
+            {},
+            time.time,
+            lambda _t: True,
+            conn,
+            run_id="run-ok-1",
+        )
+        with pytest.raises(OrchestrationError, match="in_doubt"):
+            resolve_in_doubt(conn, run_id_ok, "ok-task", "retry", reason="not in doubt")
+    finally:
+        conn.close()

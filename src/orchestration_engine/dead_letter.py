@@ -14,7 +14,8 @@ import uuid
 from collections.abc import Callable
 from typing import Any
 
-from orchestration_engine.models import Hooks, Task
+from orchestration_engine.errors import OrchestrationError
+from orchestration_engine.models import Hooks, Task, TaskState
 from orchestration_engine.persistence import get_connection
 
 
@@ -194,6 +195,11 @@ class DeadLetterQueue:
         msg = self.get_message(message_id)
         if msg is None:
             raise KeyError(f"Dead letter message '{message_id}' not found")
+        if msg.metadata.get("state") == TaskState.IN_DOUBT.value:
+            raise OrchestrationError(
+                f"Cannot replay dead letter message '{message_id}' while task "
+                f"'{msg.task_id}' is in_doubt"
+            )
 
         # Attempt re-execution
         try:
@@ -242,6 +248,7 @@ def create_dlq_hook(
     """Create engine Hooks that automatically route fatal task failures to the DLQ."""
 
     def on_task_failed(task: Task) -> None:
+        meta = {"state": task.state.value} if task.state == TaskState.IN_DOUBT else {}
         dlq.enqueue(
             workflow_id=workflow_id,
             run_id=run_id,
@@ -249,6 +256,7 @@ def create_dlq_hook(
             inputs=getattr(task, "inputs", {}),
             error=task.last_error or "Task failed",
             attempt_count=getattr(task, "attempt_count", 1),
+            metadata=meta,
         )
 
     return Hooks(on_task_failed=on_task_failed)

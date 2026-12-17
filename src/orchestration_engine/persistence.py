@@ -402,16 +402,17 @@ def resolve_in_doubt(
     decision: str,
     *,
     reason: str | None = None,
+    output: Any = None,
     timestamp: float | None = None,
 ) -> str:
-    """Resolve an IN_DOUBT task by marking it 'succeed' or allowing a 'retry'.
+    """Resolve an IN_DOUBT task by marking it 'succeed', 'retry', or 'fail'.
 
     Records the resolution decision in task_events and re-opens the run so
     resume_run can continue execution.
     """
-    if decision not in ("succeed", "retry"):
+    if decision not in ("succeed", "retry", "fail"):
         raise OrchestrationError(
-            f"decision must be 'succeed' or 'retry', got {decision!r}"
+            f"decision must be 'succeed', 'retry', or 'fail', got {decision!r}"
         )
 
     _migrate_database(conn)
@@ -440,9 +441,18 @@ def resolve_in_doubt(
         )
 
     attempt_count = int(ev_row[1])
-    new_state = "succeeded" if decision == "succeed" else "ready"
+    if decision == "succeed":
+        new_state = "succeeded"
+    elif decision == "retry":
+        new_state = "ready"
+    else:
+        new_state = "failed"
     now = time.time() if timestamp is None else timestamp
     note = f"resolved ({decision}): {reason}" if reason else f"resolved ({decision})"
+
+    if decision == "succeed" and output is not None:
+        output_json = json.dumps(output)
+        save_task_output(conn, run_id, task_id, output_json, None)
 
     conn.execute(
         """
@@ -452,9 +462,15 @@ def resolve_in_doubt(
         """,
         (run_id, wf_id, task_id, new_state, now, attempt_count, note),
     )
-    conn.execute(
-        "UPDATE runs SET status = 'running', finished_at = NULL WHERE run_id = ?",
-        (run_id,),
-    )
+    if decision in ("succeed", "retry"):
+        conn.execute(
+            "UPDATE runs SET status = 'running', finished_at = NULL WHERE run_id = ?",
+            (run_id,),
+        )
+    else:
+        conn.execute(
+            "UPDATE runs SET status = 'failed', finished_at = ? WHERE run_id = ?",
+            (now, run_id),
+        )
     conn.commit()
     return new_state

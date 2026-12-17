@@ -10,6 +10,7 @@ previously succeeded.
 from __future__ import annotations
 
 import dataclasses
+import json
 import logging
 import sqlite3
 import time
@@ -32,6 +33,7 @@ class SagaStatus(StrEnum):
     COMPLETED = "completed"
     COMPENSATED = "compensated"
     COMPENSATION_FAILED = "compensation_failed"
+    HALTED_IN_DOUBT = "halted_in_doubt"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -146,6 +148,16 @@ def run_saga(
             compensation_errors={},
         )
 
+    # If any task is IN_DOUBT, do not compensate until resolved
+    if any(state == TaskState.IN_DOUBT for state in task_states.values()):
+        return SagaResult(
+            status=SagaStatus.HALTED_IN_DOUBT,
+            workflow_run_id=actual_run_id,
+            workflow_status=wf_status,
+            compensated_tasks=[],
+            compensation_errors={},
+        )
+
     # 2. Workflow failed -> Determine which tasks completed successfully
     # Read outputs from SQLite
     task_outputs: dict[str, Any] = {}
@@ -232,6 +244,110 @@ def run_saga(
         status=saga_status,
         workflow_run_id=actual_run_id,
         workflow_status=wf_status,
+        compensated_tasks=compensated_tasks,
+        compensation_errors=compensation_errors,
+    )
+
+
+def compensate_saga(
+    conn: sqlite3.Connection,
+    run_id: str,
+    compensators: dict[str, Callable[..., Any]],
+    *,
+    time_source: Callable[[], float] = time.time,
+) -> SagaResult:
+    """Run backward compensation for an already-executed Saga run after IN_DOUBT resolution."""
+    _init_saga_tables(conn)
+    row = conn.execute(
+        "SELECT definition_json FROM runs WHERE run_id = ?",
+        (run_id,),
+    ).fetchone()
+    if row is None:
+        raise ValueError(f"Run {run_id!r} not found")
+    wf_data = json.loads(row[0])
+    ordered_task_ids = [t["task_id"] for t in wf_data.get("tasks", [])]
+
+    latest_states: dict[str, TaskState] = {}
+    for tid, new_state in conn.execute(
+        "SELECT task_id, new_state FROM task_events WHERE run_id = ? ORDER BY id ASC",
+        (run_id,),
+    ).fetchall():
+        latest_states[tid] = TaskState(new_state)
+
+    if any(state == TaskState.IN_DOUBT for state in latest_states.values()):
+        return SagaResult(
+            status=SagaStatus.HALTED_IN_DOUBT,
+            workflow_run_id=run_id,
+            workflow_status=WorkflowStatus.FAILED,
+            compensated_tasks=[],
+            compensation_errors={},
+        )
+
+    task_outputs: dict[str, Any] = {}
+    for tid, out_json in conn.execute(
+        "SELECT task_id, output_json FROM task_outputs WHERE run_id = ?",
+        (run_id,),
+    ).fetchall():
+        task_outputs[tid] = out_json
+
+    completed_task_ids = [
+        tid for tid, state in latest_states.items() if state == TaskState.SUCCEEDED
+    ]
+    reversed_completed = [
+        tid for tid in reversed(ordered_task_ids) if tid in completed_task_ids
+    ]
+
+    compensated_tasks: list[str] = []
+    compensation_errors: dict[str, str] = {}
+    for tid in reversed_completed:
+        comp_fn = compensators.get(tid)
+        if comp_fn is None:
+            continue
+        raw_out = task_outputs.get(tid)
+        parsed_out = json.loads(raw_out) if raw_out else None
+        with conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO saga_compensations (run_id, task_id, status, started_at)
+                VALUES (?, ?, 'running', ?)
+                """,
+                (run_id, tid, time_source()),
+            )
+        try:
+            try:
+                comp_fn(tid, parsed_out, {})
+            except TypeError:
+                try:
+                    comp_fn(parsed_out)
+                except TypeError:
+                    comp_fn()
+            with conn:
+                conn.execute(
+                    """
+                    UPDATE saga_compensations
+                    SET status = 'succeeded', completed_at = ?
+                    WHERE run_id = ? AND task_id = ?
+                    """,
+                    (time_source(), run_id, tid),
+                )
+            compensated_tasks.append(tid)
+        except Exception as exc:
+            err_msg = f"{type(exc).__name__}: {exc}"
+            with conn:
+                conn.execute(
+                    """
+                    UPDATE saga_compensations
+                    SET status = 'failed', completed_at = ?, error = ?
+                    WHERE run_id = ? AND task_id = ?
+                    """,
+                    (time_source(), err_msg, run_id, tid),
+                )
+            compensation_errors[tid] = err_msg
+
+    return SagaResult(
+        status=SagaStatus.COMPENSATED if not compensation_errors else SagaStatus.COMPENSATION_FAILED,
+        workflow_run_id=run_id,
+        workflow_status=WorkflowStatus.FAILED,
         compensated_tasks=compensated_tasks,
         compensation_errors=compensation_errors,
     )
