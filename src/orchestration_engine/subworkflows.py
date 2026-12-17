@@ -78,6 +78,11 @@ def execute_subworkflow(
                 # Merge parent inputs into root tasks
                 t.inputs.update(parent_task.inputs)
 
+    # Derive deterministic child_run_id from parent task's idempotency_key so retries/resume match
+    if parent_task._run_id is None:
+        parent_task._run_id = parent_run_id
+    derived_child_run_id = f"sub-{parent_task.idempotency_key}"
+
     # Run the child workflow
     child_run_id = run_workflow(
         workflow=subworkflow,
@@ -85,6 +90,7 @@ def execute_subworkflow(
         time_source=time_source,
         task_runner=task_runner,
         conn=conn,
+        run_id=derived_child_run_id,
         max_concurrency=max_concurrency,
     )
 
@@ -99,6 +105,12 @@ def execute_subworkflow(
             INSERT INTO subworkflow_runs (
                 parent_run_id, parent_task_id, child_run_id, workflow_id, status, created_at
             ) VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(child_run_id) DO UPDATE SET
+                parent_run_id = excluded.parent_run_id,
+                parent_task_id = excluded.parent_task_id,
+                workflow_id = excluded.workflow_id,
+                status = excluded.status,
+                created_at = excluded.created_at
             """,
             (
                 parent_run_id,

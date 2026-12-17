@@ -1,3 +1,4 @@
+import hashlib
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -60,6 +61,14 @@ class Task:
     last_error: str | None = None
     _run_id: str | None = None
     inputs: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def idempotency_key(self) -> str:
+        """Read-only deterministic idempotency key derived from run_id and task_id."""
+        if self._run_id is None:
+            raise ValueError("idempotency_key is not available until task has a run_id")
+        payload = f"{len(self._run_id)}:{self._run_id}:{self.task_id}"
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 @dataclass(frozen=True)
