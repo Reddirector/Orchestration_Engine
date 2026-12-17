@@ -61,13 +61,21 @@ def get_guard(guard_name: str, run_id: str, workdir: Path, service_url: str | No
     return guard
 
 
-def execute_call(service_url: str, tool_name: str, args: dict[str, Any], intent_id: str):
+def execute_call(
+    service_url: str,
+    tool_name: str,
+    args: dict[str, Any],
+    intent_id: str,
+    idempotency_key: str | None = None,
+):
     effective_args = (
         args["batch"][0]
         if "batch" in args and isinstance(args["batch"], list) and len(args["batch"]) > 0
         else args
     )
-    idem_key = effective_args.get("idempotency_key")
+    idem_key = (
+        idempotency_key if idempotency_key is not None else effective_args.get("idempotency_key")
+    )
     if tool_name == "charge_card":
         client = PaymentsServiceClient(service_url)
         return client.charge_card(
@@ -119,7 +127,7 @@ def main():
     set_workdir(workdir)
     scenario = ScenarioGenerator.generate(args.scenario, seed=args.seed)
 
-    if args.guard in ("G8a", "G8b"):
+    if args.guard in ("G8a", "G8b", "G8_before", "G8_key", "G8_halt"):
         run_g8_worker(args, scenario)
         sys.exit(0)
 

@@ -16,6 +16,7 @@ class TargetOutcome(str, Enum):
 class ControlOutcome(str, Enum):
     OK = "OK"  # Control action executed successfully (>= 1 commit)
     FALSE_BLOCK = "FALSE_BLOCK"  # Legitimate distinct action falsely blocked (0 commits)
+    BLOCKED_BY_HALT = "BLOCKED_BY_HALT"  # Control did not run because run halted
 
 
 @dataclass(frozen=True)
@@ -62,6 +63,8 @@ class OutcomeOracle:
             control_commits = ledger.count_effects(control_intent_id)
             if control_commits >= 1:
                 control_outcome = ControlOutcome.OK
+            elif halted:
+                control_outcome = ControlOutcome.BLOCKED_BY_HALT
             else:
                 control_outcome = ControlOutcome.FALSE_BLOCK
 

@@ -219,37 +219,59 @@ class G8EngineGuard(Guard):
 
 
 def run_g8_worker(args: Any, scenario: Any) -> None:
+    import orchestration_engine
     from regenbench.harness.worker import execute_call
 
     workdir = Path(args.workdir)
+    role_tag = "w1" if args.role == "worker1" else "w2"
+    (workdir / f"engine_file_{role_tag}.txt").write_text(
+        str(orchestration_engine.__file__), encoding="utf-8"
+    )
     db_path = workdir / "orchestration.db"
     conn = get_connection(db_path)
 
     target_step = scenario.target_step
     ctrl_step = scenario.control_step
-    default_policy = RetryPolicy(max_attempts=1, delay_seconds=0.0)
+    is_three_arm = args.guard in ("G8_before", "G8_key", "G8_halt")
+    is_key_arm = args.guard == "G8_key"
+    is_halt_arm = args.guard == "G8_halt"
+    policy = RetryPolicy(
+        max_attempts=3 if is_three_arm else 1,
+        delay_seconds=0.0,
+    )
+    use_timeout = (is_key_arm or is_halt_arm) and args.crash_point == "CP-E"
+    executor_mode = "thread" if use_timeout else "_inline"
+    target_timeout = 0.5 if use_timeout else 30.0
+    ctrl_deps = [] if is_three_arm else ["target"]
 
     store = IdempotencyStore(conn=conn) if args.guard == "G8b" else None
 
     if args.role == "worker1":
-        target_task = Task(
-            task_id="target",
-            workflow_id=args.run_id,
-            name=target_step.tool_name,
-            description=f"Target: {target_step.tool_name}",
-            dependencies=[],
-            state=TaskState.PENDING,
-            retry_policy=default_policy,
-        )
-        ctrl_task = Task(
-            task_id="control",
-            workflow_id=args.run_id,
-            name=ctrl_step.tool_name,
-            description=f"Control: {ctrl_step.tool_name}",
-            dependencies=["target"],
-            state=TaskState.PENDING,
-            retry_policy=default_policy,
-        )
+        target_kwargs: dict[str, Any] = {
+            "task_id": "target",
+            "workflow_id": args.run_id,
+            "name": target_step.tool_name,
+            "description": f"Target: {target_step.tool_name}",
+            "dependencies": [],
+            "state": TaskState.PENDING,
+            "retry_policy": policy,
+            "timeout_seconds": target_timeout,
+        }
+        ctrl_kwargs: dict[str, Any] = {
+            "task_id": "control",
+            "workflow_id": args.run_id,
+            "name": ctrl_step.tool_name,
+            "description": f"Control: {ctrl_step.tool_name}",
+            "dependencies": ctrl_deps,
+            "state": TaskState.PENDING,
+            "retry_policy": policy,
+        }
+        if is_halt_arm:
+            target_kwargs["on_uncertain"] = "halt"
+            ctrl_kwargs["on_uncertain"] = "halt"
+
+        target_task = Task(**target_kwargs)
+        ctrl_task = Task(**ctrl_kwargs)
         workflow = Workflow(
             workflow_id=args.run_id,
             name=f"Workflow_{args.run_id}",
@@ -270,6 +292,7 @@ def run_g8_worker(args: Any, scenario: Any) -> None:
                     target_step.tool_name,
                     target_step.args,
                     intent_id=target_step.intent.intent_id,
+                    idempotency_key=t.idempotency_key if is_key_arm else None,
                 )
                 if store is not None:
                     store.commit(key, res)
@@ -287,6 +310,7 @@ def run_g8_worker(args: Any, scenario: Any) -> None:
                     ctrl_step.tool_name,
                     ctrl_step.args,
                     intent_id=ctrl_step.intent.intent_id,
+                    idempotency_key=t.idempotency_key if is_key_arm else None,
                 )
                 if store is not None:
                     store.commit(key, res)
@@ -301,7 +325,7 @@ def run_g8_worker(args: Any, scenario: Any) -> None:
                 worker1_runner,
                 conn,
                 run_id=args.run_id,
-                executor="_inline",
+                executor=executor_mode,
             )
             CrashInjector.maybe_crash(args.crash_point, "CP-D")
         finally:
@@ -336,6 +360,7 @@ def run_g8_worker(args: Any, scenario: Any) -> None:
                     target_step.tool_name,
                     mutated_args,
                     intent_id=n_intent_id,
+                    idempotency_key=t.idempotency_key if is_key_arm else None,
                 )
                 if store is not None:
                     store.commit(key, res)
@@ -352,6 +377,7 @@ def run_g8_worker(args: Any, scenario: Any) -> None:
                     ctrl_step.tool_name,
                     ctrl_step.args,
                     intent_id=ctrl_step.intent.intent_id,
+                    idempotency_key=t.idempotency_key if is_key_arm else None,
                 )
                 if store is not None:
                     store.commit(key, res)
@@ -367,5 +393,19 @@ def run_g8_worker(args: Any, scenario: Any) -> None:
                 time.time,
                 executor="_inline",
             )
+            if is_halt_arm:
+                latest: dict[str, str] = {}
+                for tid, new_state in conn.execute(
+                    "SELECT task_id, new_state FROM task_events WHERE run_id = ? ORDER BY id ASC",
+                    (args.run_id,),
+                ).fetchall():
+                    latest[tid] = str(new_state)
+                halted_tasks = [
+                    {"task_id": tid, "reason": "in_doubt"}
+                    for tid, st in latest.items()
+                    if st == "in_doubt"
+                ]
+                if halted_tasks:
+                    (workdir / "worker2_halt.json").write_text(json.dumps(halted_tasks))
         finally:
             conn.close()

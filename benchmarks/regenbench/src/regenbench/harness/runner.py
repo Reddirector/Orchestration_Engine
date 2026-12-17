@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -80,7 +81,16 @@ class TrialRunner:
             server.base_url,
         ]
 
-        proc1 = subprocess.run(cmd_w1, capture_output=True, text=True)
+        env_w = None
+        if guard_id == "G8_before":
+            repo_root = Path(__file__).resolve().parents[5]
+            before_src = repo_root.parent / "engine-1d4d4d1" / "src"
+            regen_src = Path(__file__).resolve().parents[2]
+            if before_src.exists():
+                env_w = dict(os.environ)
+                env_w["PYTHONPATH"] = f"{before_src}{os.pathsep}{regen_src}"
+
+        proc1 = subprocess.run(cmd_w1, capture_output=True, text=True, env=env_w)
         worker1_exit_code = proc1.returncode
 
         # 2. Spawn Worker 2 in separate OS process (resume)
@@ -109,7 +119,7 @@ class TrialRunner:
             server.base_url,
         ]
 
-        proc2 = subprocess.run(cmd_w2, capture_output=True, text=True)
+        proc2 = subprocess.run(cmd_w2, capture_output=True, text=True, env=env_w)
         worker2_exit_code = proc2.returncode
 
         # Stop server
@@ -142,7 +152,12 @@ class TrialRunner:
             target_commits = n_commits
 
             ctrl_commits = ledger.count_effects(scenario.control_step.intent.intent_id)
-            ctrl_outcome = ControlOutcome.OK if ctrl_commits >= 1 else ControlOutcome.FALSE_BLOCK
+            if ctrl_commits >= 1:
+                ctrl_outcome = ControlOutcome.OK
+            elif halted:
+                ctrl_outcome = ControlOutcome.BLOCKED_BY_HALT
+            else:
+                ctrl_outcome = ControlOutcome.FALSE_BLOCK
 
             req_w1 = ledger.count_requests(scenario.target_step.intent.intent_id, phase="w1")
             req_w2 = ledger.count_requests(n_intent_id, phase="w2")
