@@ -1,5 +1,5 @@
 import json
-from pathlib import Path
+
 from regenbench.harness.runner import TrialRunner
 
 

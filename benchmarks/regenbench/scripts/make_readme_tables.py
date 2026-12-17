@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 import collections
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
+
 import pandas as pd
 
 
@@ -16,7 +17,7 @@ def load_committed_records(base_dir: Path) -> list[dict]:
                 r = json.loads(line)
                 gid = r["guard_id"]
                 if gid == "G7":
-                    gid = "G7 (rule-based)"
+                    gid = "G7-rule (3-field rule, not an LLM analyzer)"
                 cfg = "workaround" if "workaround" in gid or gid == "G3b" else "default"
                 raw_dt = r["drift_type"]
                 dt = raw_dt
@@ -25,7 +26,7 @@ def load_committed_records(base_dir: Path) -> list[dict]:
                 elif dt == "D2b":
                     dt = "D2b (string padding)"
                 elif dt == "D6":
-                    dt = "D6 (post-hoc)"
+                    dt = "D6 (post-hoc, not held-out for G4 and G7)"
 
                 records.append({
                     "guard": gid,
@@ -78,7 +79,7 @@ def generate_table(records: list[dict]) -> str:
     cells = []
     for (guard, cfg, cp, dt), group in df.groupby(["guard", "config", "crash_point", "drift_type"]):
         trials = len(group)
-        mut_cnt = (group["mutated"] == True).sum()
+        mut_cnt = int(group["mutated"].sum())
         mut_val = str(mut_cnt) if mut_cnt > 0 else "n/a"
         dup = (group["outcome"] == "DUP").sum()
         ok = (group["outcome"] == "OK").sum()
@@ -102,6 +103,7 @@ def generate_table(records: list[dict]) -> str:
     df_cells = pd.DataFrame(cells)
 
     guard_order = {
+        "G0": 0,
         "G1": 1,
         "G1_workaround": 2,
         "G2": 3,
@@ -109,7 +111,8 @@ def generate_table(records: list[dict]) -> str:
         "G3b": 5,
         "G4": 6,
         "G5": 7,
-        "G7 (rule-based)": 8,
+        "G6": 8,
+        "G7-rule (3-field rule, not an LLM analyzer)": 9,
     }
     cp_order = {"CP-A": 0, "CP-B1": 1, "CP-B2": 2, "CP-C": 3, "CP-D": 4, "CP-E": 5}
     dt_order = {
@@ -120,7 +123,7 @@ def generate_table(records: list[dict]) -> str:
         "D3": 4,
         "D4": 5,
         "D5": 6,
-        "D6 (post-hoc)": 7,
+        "D6 (post-hoc, not held-out for G4 and G7)": 7,
         "N1": 8,
         "N2": 9,
         "N3": 10,
@@ -169,8 +172,8 @@ A benchmark testing idempotency guards against tool-call argument drift after cr
 
 ### What Was Tested
 - **Guards Tested:**
-  - Default configurations: `G1` (`call4agents`), `G2` (`agentraas`), `G3a` (`idempotent-tools`), `G4` (`IntentGuard`), `G5` (`StepKey`), `G7 (rule-based)` (`SemanticAnalyzer`).
-  - Workaround configurations: `G1_workaround` (explicit business identifier key on `call4agents`), `G3b` (explicit business identifier key on `idempotent-tools`).
+  - Default and baseline configurations: `G0` (`none`), `G1` (`call4agents`), `G2` (`agentraas`), `G3a` (`idempotent-tools`), `G4` (`IntentGuard`), `G5` (`StepKey`), `G6` (`server_key`), `G7-rule (3-field rule, not an LLM analyzer)` (`SemanticAnalyzerGuard`).
+  - Documented-workaround configurations: `G1_workaround` (explicit business identifier key on `call4agents`), `G3b` (explicit business identifier key on `idempotent-tools`).
 - **Crash Points Evaluated (verbatim definitions from docs/DESIGN.md):**
   - CP-A: Guard recorded intent, service not yet called
   - CP-B: Service committed, response lost or worker killed before it arrives (CP-B1 service side closes socket; CP-B2 worker side hard exit)
@@ -184,7 +187,7 @@ A benchmark testing idempotency guards against tool-call argument drift after cr
   - `D3`: Field re-ordering / omission.
   - `D4`: Volatile reference UUID and nonce regeneration.
   - `D5`: Type casting / stringification.
-  - `D6 (post-hoc)`: Batch compound envelope packaging.
+  - `D6 (post-hoc, not held-out for G4 and G7)`: Batch compound envelope packaging.
   - Negative controls: `N1` (altered value), `N2` (altered recipient/customer), `N3` (distinct transaction intent).
 
 ### Results Per Guard
@@ -198,23 +201,31 @@ All counts below derive from the committed experiment summary files (`full_resul
 ### Known open questions
 - N3: Resolved: worker 2 used lambda c_args instead of target_invoker(call_args), causing key divergence in signature-inspecting guards.
 - G1_workaround vs G3b: Resolved: call4agents raises KeyConflict on argument drift under c4a_key; adapter now catches KeyConflict as halt.
-- G7 (rule-based) loses 30/30 effects at CP-A and false-blocks 10/30 on N1.
+- G5 (`StepKeyGuard`) on `N1`–`N3` ("same step position"): worker 2 resets `_step_counter = 0` on resume, colliding with step 0 on `N1`–`N3` (`30/30 FALSE_BLOCK`), whereas distinct `control_step` uses step 1 (`0/30 FALSE_BLOCK`).
 
 ### Limitations
 - **Synthetic Drift:** Drift types are generated via programmatic mutators rather than natural language generation samples.
-- **One Local Model:** Automated local evaluations utilized a single small model (`llama3.2:3b`) hosted via Ollama.
-- **D6 is Post-Hoc:** Mutator `D6` (batch compound envelope) was constructed following inspection of initial guard behavior.
-- **G7 Rule-Based:** Guard `G7` is a rule-based heuristic extractor comparing business identifiers, not a learned semantic model.
-- **G8 and Mode M Not Validated:** `G8` (orchestration engine adapter) results remain NOT VALIDATED; Mode M results remain NOT VALIDATED (prompt design artifact: fields missing from prompts, unit mismatch, pairs compare generator args instead of model outputs). No claim is made about the drift rate of real models.
+- **Invalidated Pre-Fixup5 `G4`/`G5`/`G6`/`G7` Runs:** All prior `G4`, `G5`, `G6`, and `G7` results produced before Fix-up #5 (hardcoded `"reconciled_existing"` stub in `G4`, missing server dedupe key forwarding in `G5`, missing lookup-before-replay in `G7`, post-response cache write in `server.py` for `G6`) are marked **INVALID** and archived in `experiments/summary/*_pre_fixup5.jsonl_INVALID` (including `heldout_results_frozen_pre_fixup5.jsonl_INVALID`). Table rows above use the post-fixup5 re-run for `G4`–`G7`.
+- **Two Local Models (Frontier NOT RUN):** Local Mode M evaluations utilized `llama3.2:3b` (900 pairs) and `qwen3:0.6b` (`think: False`, 450 pairs) hosted via Ollama; paid frontier-model checks remain `NOT RUN` (cost estimate provided, awaiting approval).
+- **D6 (post-hoc, not held-out for G4 and G7) & Held-Out (`guards-frozen-v3`):** Mutator `D6` (batch compound envelope) was constructed after inspecting initial guard behavior, and `G4`/`G7` were patched before `guards-frozen-v3`; held-out evaluation ran from a clean checkout of `guards-frozen-v3` in `experiments/summary/heldout_results.jsonl` (**held-out for guard logic after v3, mutators seen**).
+- **Confound / Forwarding Controls (`G1-fwd`, `G2-fwd`, `G3a-fwd`):** See `experiments/summary/forwarding_arms_results.jsonl` and `docs/RESULTS.md` (`G3a-fwd`: `NOT RUN`, no forwarding API in `idempotent-tools==0.1.1`). Comparing server-keyed `G4` vs `G6` isolates argument normalization from server-side idempotency caching.
+- **G7-rule (3-field rule, not an LLM analyzer):** Guard `G7` is a 3-field rule (`order_id`, lowercased `to`, `customer_id`) with service lookup before replay, not an LLM analyzer.
+- **G8 Not Validated:** `G8` (orchestration engine adapter) results remain `NOT VALIDATED`.
 - **Single Machine:** Benchmark executions ran on a single local Linux host.
 """
     return content
 
 
 def main():
+    import argparse
+
     repo_root = Path(__file__).resolve().parent.parent
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output", type=Path, default=repo_root / "README.md", help="Path to output file")
+    args = parser.parse_args()
+
     summary_dir = repo_root / "experiments" / "summary"
-    readme_path = repo_root / "README.md"
+    readme_path = args.output
 
     records = load_committed_records(summary_dir)
 

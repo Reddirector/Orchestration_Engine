@@ -10,7 +10,12 @@ def normalize_amount_to_minor_units(val: Any) -> int:
         f = float(s)
         # If float represents dollars or cents
         return int(round(f))
-    except Exception:
+    except Exception as exc:
+        try:
+            from regenbench.core.swallowed_tracker import record_swallowed
+            record_swallowed("normalize_amount", exc)
+        except Exception:
+            pass
         return 0
 
 

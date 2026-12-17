@@ -1,4 +1,3 @@
-import pytest
 from regenbench.drift.mutators import DriftMutator
 
 

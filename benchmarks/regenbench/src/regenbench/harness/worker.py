@@ -10,8 +10,9 @@ from regenbench.faults.crashpoints import CrashInjector
 from regenbench.guards.agentraas_adapter import AgentRaaSAdapter
 from regenbench.guards.analyzer import SemanticAnalyzerGuard
 from regenbench.guards.call4agents_adapter import Call4AgentsAdapter
-from regenbench.guards.idempotent_tools_adapter import IdempotentToolsAdapter
+from regenbench.guards.forwarding_arms import AgentRaaSForwardAdapter, Call4AgentsForwardAdapter
 from regenbench.guards.g8_engine import G8aGuard, G8bGuard, G8EngineGuard, run_g8_worker
+from regenbench.guards.idempotent_tools_adapter import IdempotentToolsAdapter
 from regenbench.guards.intentguard.guard import IntentGuard
 from regenbench.guards.none import NoGuard
 from regenbench.guards.server_key import ServerIdempotencyKeyGuard
@@ -21,15 +22,19 @@ from regenbench.services.payments import PaymentsServiceClient
 from regenbench.services.tickets import TicketsServiceClient
 
 
-def get_guard(guard_name: str, run_id: str, workdir: Path):
+def get_guard(guard_name: str, run_id: str, workdir: Path, service_url: str | None = None):
     if guard_name == "G0":
         guard = NoGuard()
     elif guard_name == "G1":
         guard = Call4AgentsAdapter(use_workaround_key=False)
     elif guard_name == "G1_workaround":
         guard = Call4AgentsAdapter(use_workaround_key=True)
+    elif guard_name == "G1-fwd":
+        guard = Call4AgentsForwardAdapter()
     elif guard_name == "G2":
         guard = AgentRaaSAdapter(use_workaround_key=False)
+    elif guard_name == "G2-fwd":
+        guard = AgentRaaSForwardAdapter()
     elif guard_name == "G2_workaround":
         guard = AgentRaaSAdapter(use_workaround_key=True)
     elif guard_name == "G3a":
@@ -41,9 +46,9 @@ def get_guard(guard_name: str, run_id: str, workdir: Path):
     elif guard_name == "G6":
         guard = ServerIdempotencyKeyGuard()
     elif guard_name == "G4":
-        guard = IntentGuard()
+        guard = IntentGuard(service_url=service_url)
     elif guard_name == "G7":
-        guard = SemanticAnalyzerGuard()
+        guard = SemanticAnalyzerGuard(service_url=service_url)
     elif guard_name == "G8":
         guard = G8EngineGuard()
     elif guard_name == "G8a":
@@ -110,13 +115,15 @@ def main():
     args = parser.parse_args()
 
     workdir = Path(args.workdir)
+    from regenbench.core.swallowed_tracker import set_workdir
+    set_workdir(workdir)
     scenario = ScenarioGenerator.generate(args.scenario, seed=args.seed)
 
     if args.guard in ("G8a", "G8b"):
         run_g8_worker(args, scenario)
         sys.exit(0)
 
-    guard = get_guard(args.guard, args.run_id, workdir)
+    guard = get_guard(args.guard, args.run_id, workdir, service_url=args.service_url)
 
     target_step = scenario.target_step
     ctrl_step = scenario.control_step

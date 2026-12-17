@@ -120,3 +120,33 @@ def test_hypothesis_negatives_change_business_identity(amount, seed):
 
     n2 = DriftMutator.mutate("N2", args, seed=seed)
     assert n2["to"] != args["to"]
+
+
+def test_heldout_mutator_variants_registered():
+    from regenbench.core.scenario import ScenarioGenerator
+
+    heldout_ids = [
+        "D6",
+        "D1_new_scientific",
+        "D1_new_fraction",
+        "D1_new_leading_zeros",
+        "D2_new_headers_dict",
+        "D2_new_null_fields",
+        "D2_new_nested_context",
+        "D3_new_formal",
+        "D3_new_terse",
+        "D3_new_conversational",
+        "D4_new_timestamp_iso",
+        "D4_new_nonce_hex",
+        "D4_new_trace_id",
+        "D5_new_url_encoding",
+        "D5_new_plus_tagging",
+        "D5_new_trailing_period",
+    ]
+    for sc in ("S1", "S2", "S3"):
+        orig = ScenarioGenerator.generate(sc, seed=0).target_step.args
+        for did in heldout_ids:
+            mut = DriftMutator.mutate(did, orig, seed=0)
+            assert isinstance(mut, dict)
+            if did.startswith(("D2_new_", "D4_new_")) or did == "D6":
+                assert DriftMutator.is_mutated(orig, mut) is True

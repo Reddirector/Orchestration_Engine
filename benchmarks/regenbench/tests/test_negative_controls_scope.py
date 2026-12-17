@@ -1,4 +1,5 @@
 import pytest
+
 from regenbench.core.scenario import ScenarioGenerator
 from regenbench.drift.mutators import DriftMutator
 

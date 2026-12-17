@@ -2,6 +2,8 @@ from typing import Any
 
 import httpx
 
+from regenbench.services import lookup_service_effect
+
 
 class EmailServiceClient:
     def __init__(self, base_url: str):
@@ -34,3 +36,17 @@ class EmailServiceClient:
             resp = client.post(url, json=payload, headers=headers)
             resp.raise_for_status()
             return resp.json()
+
+    def lookup(
+        self,
+        *,
+        idempotency_key: str | None = None,
+        to: str | None = None,
+        timeout: float = 5.0,
+    ) -> dict[str, Any] | None:
+        params: dict[str, str] = {}
+        if idempotency_key is not None:
+            params["idempotency_key"] = idempotency_key
+        if to is not None:
+            params["to"] = to
+        return lookup_service_effect(self.base_url, "/email/lookup", params, timeout=timeout)

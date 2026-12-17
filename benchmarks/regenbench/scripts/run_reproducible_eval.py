@@ -53,14 +53,27 @@ def run_eval(config_path: Path, output_dir: Path, workers: int = 16):
                 for s in seeds:
                     tasks.append((sc, g, "CP-B2", n, s))
 
-    # 4. Workaround guards at CP-B2
+    # 4. Workaround guards at CP-B2 (and across crash_points for core_drifts)
     workaround_guards = m_cfg.get("workaround_guards", [])
     workaround_drifts = m_cfg.get("workaround_drifts", [])
+    workaround_cps = m_cfg.get("workaround_crash_points", [])
+    seen_tasks = set(tasks)
     for g in workaround_guards:
+        for cp in workaround_cps:
+            for d in core_drifts:
+                for sc in scenarios:
+                    for s in seeds:
+                        item = (sc, g, cp, d, s)
+                        if item not in seen_tasks:
+                            tasks.append(item)
+                            seen_tasks.add(item)
         for d in workaround_drifts:
             for sc in scenarios:
                 for s in seeds:
-                    tasks.append((sc, g, "CP-B2", d, s))
+                    item = (sc, g, "CP-B2", d, s)
+                    if item not in seen_tasks:
+                        tasks.append(item)
+                        seen_tasks.add(item)
 
     print(f"Total tasks to execute: {len(tasks)}")
 

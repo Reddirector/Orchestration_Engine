@@ -1,6 +1,5 @@
 import json
 import time
-from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -63,7 +62,7 @@ def main():
 
     # Generate summary dataframe
     df = pd.DataFrame(results)
-    
+
     # Map outcomes
     df["dup"] = (df["target_outcome"] == "DUP").astype(int)
     df["ok"] = (df["target_outcome"] == "OK").astype(int)

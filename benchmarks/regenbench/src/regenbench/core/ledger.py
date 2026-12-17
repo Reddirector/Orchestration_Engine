@@ -61,6 +61,20 @@ class EffectLedger:
             )
             conn.execute("CREATE INDEX IF NOT EXISTS idx_requests_intent ON service_requests(intent_id)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_effects_intent ON effects(intent_id)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_effects_service ON effects(service)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_effects_idem ON effects(idempotency_key)")
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS idempotency_cache (
+                    idempotency_key TEXT PRIMARY KEY,
+                    effect_id INTEGER NOT NULL,
+                    service TEXT NOT NULL,
+                    action TEXT NOT NULL,
+                    response_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                )
+                """
+            )
             # Triggers to enforce append-only guarantees
             conn.execute(
                 """
@@ -136,6 +150,133 @@ class EffectLedger:
                 idempotency_key=idempotency_key,
                 created_at=now,
             )
+
+    def record_effect_atomic(
+        self,
+        intent_id: str,
+        service: str,
+        action: str,
+        payload: dict[str, Any],
+        idempotency_key: str | None = None,
+    ) -> tuple[dict[str, Any], bool]:
+        """Atomically check/store idempotency_key cache in the same transaction as effect commit."""
+        now = datetime.now(UTC).isoformat()
+        payload_str = json.dumps(payload, sort_keys=True)
+        with self._get_connection() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            cursor = conn.cursor()
+            if idempotency_key:
+                cursor.execute(
+                    "SELECT response_json FROM idempotency_cache WHERE idempotency_key = ?",
+                    (idempotency_key,),
+                )
+                row = cursor.fetchone()
+                if row is not None:
+                    conn.commit()
+                    return json.loads(row[0]), True
+
+            cursor.execute(
+                """
+                INSERT INTO effects (intent_id, service, action, payload, idempotency_key, created_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (intent_id, service, action, payload_str, idempotency_key, now),
+            )
+            record_id = cursor.lastrowid
+            resp_payload: dict[str, Any] = {
+                "status": "success",
+                "effect_id": record_id,
+                "service": service,
+                "action": action,
+            }
+            if idempotency_key:
+                cursor.execute(
+                    """
+                    INSERT INTO idempotency_cache (idempotency_key, effect_id, service, action, response_json, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        idempotency_key,
+                        record_id,
+                        service,
+                        action,
+                        json.dumps(resp_payload, sort_keys=True),
+                        now,
+                    ),
+                )
+            conn.commit()
+            return resp_payload, False
+
+    def lookup_effect(
+        self,
+        service: str,
+        *,
+        idempotency_key: str | None = None,
+        order_id: str | None = None,
+        to: str | None = None,
+        external_ref: str | None = None,
+        customer_id: str | None = None,
+    ) -> EffectRecord | None:
+        """Look up a committed effect for a service by idempotency_key or business identifier."""
+        with self._get_connection() as conn:
+            cursor = conn.cursor()
+            if idempotency_key is not None:
+                cursor.execute(
+                    """
+                    SELECT id, intent_id, service, action, payload, idempotency_key, created_at
+                    FROM effects
+                    WHERE service = ? AND idempotency_key = ?
+                    ORDER BY id ASC LIMIT 1
+                    """,
+                    (service, idempotency_key),
+                )
+                row = cursor.fetchone()
+                if row is None:
+                    return None
+                return EffectRecord(
+                    id=row[0],
+                    intent_id=row[1],
+                    service=row[2],
+                    action=row[3],
+                    payload=json.loads(row[4]),
+                    idempotency_key=row[5],
+                    created_at=row[6],
+                )
+
+            cursor.execute(
+                """
+                SELECT id, intent_id, service, action, payload, idempotency_key, created_at
+                FROM effects
+                WHERE service = ?
+                ORDER BY id ASC
+                """,
+                (service,),
+            )
+            for row in cursor.fetchall():
+                payload = json.loads(row[4])
+                matched = (
+                    (order_id is not None and str(payload.get("order_id", "")).strip() == order_id.strip())
+                    or (to is not None and str(payload.get("to", "")).strip().lower() == to.strip().lower())
+                    or (
+                        external_ref is not None
+                        and str(payload.get("external_ref", "")).strip() == external_ref.strip()
+                    )
+                    or (
+                        customer_id is not None
+                        and str(payload.get("customer_id", "")).strip() == customer_id.strip()
+                    )
+                )
+                if matched:
+                    return EffectRecord(
+                        id=row[0],
+                        intent_id=row[1],
+                        service=row[2],
+                        action=row[3],
+                        payload=payload,
+                        idempotency_key=row[5],
+                        created_at=row[6],
+                    )
+        return None
 
     def get_effects_for_intent(self, intent_id: str) -> list[EffectRecord]:
         with self._get_connection() as conn:

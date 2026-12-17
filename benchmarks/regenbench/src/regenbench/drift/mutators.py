@@ -111,10 +111,12 @@ class DriftMutator:
         elif drift_id == "N3":  # Negative control: Ambiguous explicit repeat (identical payload)
             return res
 
-        elif drift_id == "D6":  # Structural: batch/compound envelope
+        elif drift_id == "D6" or drift_id.startswith(
+            ("D1_new_", "D2_new_", "D3_new_", "D4_new_", "D5_new_")
+        ):  # Held-out structural & new variants
             from regenbench.drift.heldout_mutators import HeldOutMutator
 
-            return HeldOutMutator.mutate("D6", args, seed=seed)
+            return HeldOutMutator.mutate(drift_id, args, seed=seed)
 
         else:
             raise ValueError(f"Unknown drift or negative control ID: {drift_id}")
