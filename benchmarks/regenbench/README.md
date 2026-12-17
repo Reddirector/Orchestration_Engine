@@ -256,5 +256,5 @@ All counts below derive from the committed experiment summary files (`full_resul
 - **D6 (post-hoc, not held-out for G4 and G7) & Held-Out (`guards-frozen-v3`):** Mutator `D6` (batch compound envelope) was constructed after inspecting initial guard behavior, and `G4`/`G7` were patched before `guards-frozen-v3`; held-out evaluation ran from a clean checkout of `guards-frozen-v3` in `experiments/summary/heldout_results.jsonl` (**held-out for guard logic after v3, mutators seen**).
 - **Confound / Forwarding Controls (`G1-fwd`, `G2-fwd`, `G3a-fwd`):** See `experiments/summary/forwarding_arms_results.jsonl` and `docs/RESULTS.md` (`G3a-fwd`: `NOT RUN`, no forwarding API in `idempotent-tools==0.1.1`). Comparing server-keyed `G4` vs `G6` isolates argument normalization from server-side idempotency caching.
 - **G7-rule (3-field rule, not an LLM analyzer):** Guard `G7` is a 3-field rule (`order_id`, lowercased `to`, `customer_id`) with service lookup before replay, not an LLM analyzer.
-- **G8 Not Validated:** `G8` (orchestration engine adapter) results remain `NOT VALIDATED`.
+- **G8 Revalidated:** See [docs/G8_RESULTS.md](docs/G8_RESULTS.md) for the revalidated G8 results. The old `g8a_results.jsonl` and `g8b_results.jsonl` files are superseded.
 - **Single Machine:** Benchmark executions ran on a single local Linux host.

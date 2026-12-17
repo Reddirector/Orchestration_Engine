@@ -36,7 +36,7 @@ All limitations below describe the evaluated scope as of `guards-frozen-v3` (`c4
 ## 6. Guard Configurations `NOT RUN`
 - **`G2_workaround`:** **`NOT RUN`** locally (`agentraas==0.16.0` local Python library mode exposes no per-call `DedupRule.fields` subset API).
 - **`G3a-fwd`:** **`NOT RUN`** (`idempotent-tools==0.1.1` `decorator.py` pops caller `idempotency_key` and exposes no key-forwarding accessor or parameter injection).
-- **`G8` engine adapter:** Results (`g8a_results.jsonl`, `g8b_results.jsonl`) remain **`NOT VALIDATED`**.
+- **`G8` engine adapter:** Revalidated in [G8_RESULTS.md](G8_RESULTS.md). The old `g8a_results.jsonl` and `g8b_results.jsonl` files are superseded.
 
 ## 7. Blind Classifier Audit Not Yet Human-Labeled
 - `docs/audit_sheet.csv` holds `100` sampled Mode M pairs (`50` `llama3.2:3b`, `50` `qwen3:0.6b`) with no classifier column and empty `human_label` values (`0/100` labeled).

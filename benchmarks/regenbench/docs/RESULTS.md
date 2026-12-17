@@ -609,7 +609,7 @@
 
 ## 5. Natural Drift (Mode M) and G8 Status
 - See `docs/MODE_M.md`, `docs/audit_sheet.csv` (100 blind pairs for human audit), `scripts/audit_agreement.py`, and `experiments/summary/mode_m_v4_pairs.jsonl` (`llama3.2:3b`) and `experiments/summary/mode_m_qwen3_0_6b_pairs.jsonl` (`qwen3:0.6b`). Paid frontier API checks remain `NOT RUN`.
-- `G8` (orchestration engine adapter): results remain `NOT VALIDATED`; see `experiments/summary/g8a_results.jsonl` and `experiments/summary/g8b_results.jsonl`.
+- `G8` (orchestration engine adapter): revalidated in [G8_RESULTS.md](G8_RESULTS.md). The old `experiments/summary/g8a_results.jsonl` and `experiments/summary/g8b_results.jsonl` files are superseded.
 
 ---
 

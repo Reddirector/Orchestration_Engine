@@ -986,6 +986,12 @@ for inc in incidents:
 | `WorkflowValidationError` | Raised on invalid workflow DAG structure (subclasses `ValueError`) |
 | `PersistenceError` | Raised when persistence operations fail (wraps `sqlite3.Error`) |
 
+## Retry safety
+
+In a synthetic benchmark with a mock service that honours idempotency keys (30 trials per variant), the v1.0.0 engine duplicated the effect after a crash or timeout at several crash points. Forwarding `task.idempotency_key` prevented those duplicates, including reworded retries, but also blocked genuinely changed requests at the same step (30/30). `on_uncertain='halt'` avoided duplicates by stopping for human review. These are not real-world drift rates.
+
+See [benchmarks/regenbench/docs/G8_RESULTS.md](benchmarks/regenbench/docs/G8_RESULTS.md) for the full results and limitations.
+
 ## Authorship & Contact
 
 - **Author / Maintainer:** Aditya Kumar ([adityakumarks2008@gmail.com](mailto:adityakumarks2008@gmail.com))
