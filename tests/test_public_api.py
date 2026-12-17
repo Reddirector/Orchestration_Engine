@@ -26,6 +26,7 @@ EXPECTED_PUBLIC_API = {
     "get_workflow_status",
     "get_workflow_history",
     "get_connection",
+    "resolve_in_doubt",
     # Stage 2 additions
     "OrchestrationError",
     "WorkflowDefinitionError",
@@ -215,6 +216,7 @@ def test_public_dataclass_fields() -> None:
         "last_error",
         "_run_id",
         "inputs",
+        "on_uncertain",
     ]
 
     wf_fields = [f.name for f in dataclasses.fields(oe.Workflow)]
@@ -371,6 +373,7 @@ def test_public_enum_values() -> None:
         "running",
         "succeeded",
         "retry_wait",
+        "in_doubt",
         "failed",
         "cancelled",
     }

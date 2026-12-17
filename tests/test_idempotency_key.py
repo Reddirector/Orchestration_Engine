@@ -2,15 +2,21 @@ from __future__ import annotations
 
 import os
 import sqlite3
-import subprocess
-import sys
 import time
 from pathlib import Path
 
 import pytest
+from _process_helpers import run_until_marker_and_kill
 
 from orchestration_engine.errors import WorkflowValidationError
-from orchestration_engine.models import RetryPolicy, Task, TaskResult, TaskState, Workflow, WorkflowStatus
+from orchestration_engine.models import (
+    RetryPolicy,
+    Task,
+    TaskResult,
+    TaskState,
+    Workflow,
+    WorkflowStatus,
+)
 from orchestration_engine.persistence import get_connection
 from orchestration_engine.runner import resume_run, run_workflow
 from orchestration_engine.subworkflows import execute_subworkflow, make_subworkflow_runner
@@ -44,7 +50,7 @@ def _record_key_then_sleep(task: Task) -> bool:
             "INSERT INTO keys (run_id, task_id, attempt, idempotency_key) VALUES (?, ?, ?, ?)",
             (task._run_id, task.task_id, task.attempt_count, task.idempotency_key),
         )
-    Path(marker).write_text("running", encoding="utf-8")
+    Path(marker).write_text(str(os.getpid()), encoding="utf-8")
     time.sleep(30.0)
     return True
 
@@ -144,22 +150,7 @@ run_workflow(
     run_id={run_id!r},
 )
 """
-    env = dict(os.environ)
-    env["PYTHONPATH"] = "src;."
-    proc = subprocess.Popen([sys.executable, "-c", child_code], env=env)
-    try:
-        deadline = time.perf_counter() + 10.0
-        while not marker.exists():
-            if proc.poll() is not None:
-                raise RuntimeError(f"Child exited early: {proc.returncode}")
-            if time.perf_counter() > deadline:
-                raise TimeoutError("Timed out waiting for marker")
-            time.sleep(0.02)
-        subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], check=True)
-        proc.wait(timeout=5.0)
-    finally:
-        if proc.poll() is None:
-            proc.kill()
+    run_until_marker_and_kill(child_code, marker)
 
     conn = get_connection(engine_db)
     try:
@@ -612,7 +603,9 @@ def test_two_subworkflow_calls_without_key_in_same_attempt_raises(tmp_path: Path
 
         # Retry of the parent (attempt_count=2) with one call still works
         parent_task.attempt_count = 2
-        res = execute_subworkflow(conn, "parent-dup-run-1", parent_task, _make_child(), child_runner)
+        res = execute_subworkflow(
+            conn, "parent-dup-run-1", parent_task, _make_child(), child_runner
+        )
         assert res.ok is True
         assert child_calls == 2
     finally:

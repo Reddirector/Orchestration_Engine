@@ -73,6 +73,11 @@
             "type": ["number", "null"],
             "minimum": 0,
             "description": "Maximum seconds allowed for this task before timing out"
+          },
+          "on_uncertain": {
+            "type": "string",
+            "enum": ["retry", "halt"],
+            "description": "Policy when task outcome is uncertain (timeout, crash, exception)"
           }
         },
         "additionalProperties": true

@@ -253,12 +253,15 @@ def test_resume_run_without_inputs_key_in_definition_json(tmp_path: Path) -> Non
     run_id = "legacy-run-1"
     try:
         conn.execute(
-            "INSERT INTO runs (run_id, workflow_id, started_at, finished_at, status, definition_json) "
+            "INSERT INTO runs "
+            "(run_id, workflow_id, started_at, finished_at, status, definition_json) "
             "VALUES (?, ?, ?, NULL, 'running', ?)",
             (run_id, "wf-legacy", time.time(), legacy_def),
         )
         conn.execute(
-            "INSERT INTO task_events (run_id, workflow_id, task_id, old_state, new_state, timestamp, attempt_count, next_retry_at, error) "
+            "INSERT INTO task_events "
+            "(run_id, workflow_id, task_id, old_state, new_state, "
+            "timestamp, attempt_count, next_retry_at, error) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL)",
             (run_id, "wf-legacy", "legacy-step", "ready", "running", time.time(), 1),
         )

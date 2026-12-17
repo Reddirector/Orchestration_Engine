@@ -70,6 +70,7 @@ from .persistence import (
     get_run_history,
     get_workflow_history,
     list_runs,
+    resolve_in_doubt,
 )
 from .plan import ExecutionPlan, ExecutionStage, generate_execution_plan
 from .priority import PriorityTaskQueue, TaskPriority
@@ -166,6 +167,7 @@ __all__ = [
     "get_run_history",
     "list_runs",
     "get_connection",
+    "resolve_in_doubt",
     "OrchestrationError",
     "WorkflowDefinitionError",
     "WorkflowValidationError",

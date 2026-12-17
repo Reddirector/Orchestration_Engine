@@ -2,7 +2,7 @@ import hashlib
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
 
 class TaskState(StrEnum):
@@ -11,6 +11,7 @@ class TaskState(StrEnum):
     READY = "ready"
     RUNNING = "running"
     RETRY_WAIT = "retry_wait"
+    IN_DOUBT = "in_doubt"
     SUCCEEDED = "succeeded"
     FAILED = "failed"
     CANCELLED = "cancelled"
@@ -61,6 +62,7 @@ class Task:
     last_error: str | None = None
     _run_id: str | None = None
     inputs: dict[str, Any] = field(default_factory=dict)
+    on_uncertain: Literal["retry", "halt"] = "retry"
 
     @property
     def idempotency_key(self) -> str:

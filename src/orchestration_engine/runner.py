@@ -16,7 +16,12 @@ from orchestration_engine.errors import (
     PersistenceError,
     WorkflowValidationError,
 )
-from orchestration_engine.executor import complete_task, execute_task, fail_task
+from orchestration_engine.executor import (
+    complete_task,
+    execute_task,
+    fail_task,
+    halt_task_in_doubt,
+)
 from orchestration_engine.models import (
     Hooks,
     Task,
@@ -49,11 +54,11 @@ def _process_task_target(
     try:
         ret = task_runner(task)
         if isinstance(ret, TaskResult):
-            pipe.send((ret.ok, ret.output, ret.error))
+            pipe.send((ret.ok, ret.output, ret.error, False))
         else:
-            pipe.send((bool(ret), None, None))
+            pipe.send((bool(ret), None, None, False))
     except BaseException as exc:
-        pipe.send((False, None, f"{type(exc).__name__}: {exc}"[:2000]))
+        pipe.send((False, None, f"{type(exc).__name__}: {exc}"[:2000], True))
     finally:
         try:
             pipe.close()
@@ -86,6 +91,7 @@ def _serialize_workflow(workflow: Workflow) -> str:
                 },
                 "timeout_seconds": task.timeout_seconds,
                 "inputs": task.inputs,
+                "on_uncertain": task.on_uncertain,
             }
         )
     data = {
@@ -147,15 +153,20 @@ def _handle_task_failure(
     finish_time: float,
     task_states: dict[str, TaskState],
     hooks: Hooks | None = None,
+    *,
+    uncertain: bool = False,
 ) -> None:
     if error is not None:
         task.last_error = error[:2000]
     save_task_output(conn, run_id, task.task_id, None, task.last_error)
-    fail_task(task, finish_time, conn, task_states)
+    if uncertain and task.on_uncertain == "halt":
+        halt_task_in_doubt(task, finish_time, conn, task_states)
+    else:
+        fail_task(task, finish_time, conn, task_states)
     if hooks:
         if task.state == TaskState.RETRY_WAIT:
             _safe_call_hook(hooks.on_task_retry, task)
-        elif task.state == TaskState.FAILED:
+        elif task.state in (TaskState.FAILED, TaskState.IN_DOUBT):
             _safe_call_hook(hooks.on_task_failed, task)
 
 
@@ -367,6 +378,7 @@ def _run_coordinator_inline(
                     finish_time,
                     task_states,
                     hooks=hooks,
+                    uncertain=True,
                 )
                 continue
 
@@ -515,6 +527,7 @@ def _run_coordinator_thread(
                             finish_time,
                             task_states,
                             hooks=hooks,
+                            uncertain=True,
                         )
                     else:
                         ret = fut.result()
@@ -571,6 +584,7 @@ def _run_coordinator_thread(
                         finish_time,
                         task_states,
                         hooks=hooks,
+                        uncertain=True,
                     )
 
             # Check timeouts on remaining in-flight tasks
@@ -601,6 +615,7 @@ def _run_coordinator_thread(
                         fail_time,
                         task_states,
                         hooks=hooks,
+                        uncertain=True,
                     )
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
@@ -712,14 +727,17 @@ def _run_coordinator_process(
                 ok = False
                 output: Any = None
                 err: str | None = None
+                uncertain = False
                 try:
                     if pipe.poll():
-                        ok, output, err = pipe.recv()
+                        ok, output, err, uncertain = pipe.recv()
                     else:
                         proc.join(timeout=0.2)
                         err = f"process exited with exitcode {proc.exitcode}"
+                        uncertain = True
                 except Exception as exc:
                     err = f"process communication error: {exc}"
+                    uncertain = True
                 finally:
                     try:
                         pipe.close()
@@ -753,6 +771,7 @@ def _run_coordinator_process(
                         finish_time,
                         task_states,
                         hooks=hooks,
+                        uncertain=uncertain,
                     )
 
             # Check timeouts for remaining child processes
@@ -793,6 +812,7 @@ def _run_coordinator_process(
                         fail_time,
                         task_states,
                         hooks=hooks,
+                        uncertain=True,
                     )
     finally:
         for _tid, (_task, proc, pipe, _, _) in in_flight.items():
@@ -875,7 +895,10 @@ def resume_run(
     for task in workflow.tasks:
         if task.state == TaskState.RUNNING:
             task.last_error = "interrupted: process exited while running"
-            fail_task(task, current_time, conn, task_states)
+            if task.on_uncertain == "halt":
+                halt_task_in_doubt(task, current_time, conn, task_states)
+            else:
+                fail_task(task, current_time, conn, task_states)
 
     run_workflow(
         workflow,
