@@ -22,10 +22,17 @@ ALLOWED_TRANSITIONS: dict[TaskState, set[TaskState]] = {
     TaskState.RUNNING: {
         TaskState.SUCCEEDED,
         TaskState.RETRY_WAIT,
+        TaskState.IN_DOUBT,
         TaskState.FAILED,
         TaskState.CANCELLED,
     },
     TaskState.RETRY_WAIT: {TaskState.READY},
+    TaskState.IN_DOUBT: {
+        TaskState.SUCCEEDED,
+        TaskState.READY,
+        TaskState.FAILED,
+        TaskState.CANCELLED,
+    },
 }
 
 

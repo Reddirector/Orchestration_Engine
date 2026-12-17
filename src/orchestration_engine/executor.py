@@ -65,6 +65,20 @@ def fail_task(
     )
 
 
+def halt_task_in_doubt(
+    task: Task,
+    current_time: float,
+    conn: sqlite3.Connection,
+    task_states: dict[str, TaskState] | None = None,
+) -> bool:
+    if task.state != TaskState.RUNNING:
+        return False
+
+    return transition_task(
+        task, TaskState.IN_DOUBT, conn, current_time, task_states=task_states
+    )
+
+
 def retry_task(
     task: Task,
     current_time: float,

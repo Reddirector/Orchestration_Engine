@@ -136,6 +136,12 @@ def load_workflow_from_json(
                 if "inputs" in task_data and not isinstance(task_data["inputs"], dict):
                     errors.append(f"{ptr}/inputs: must be an object")
 
+                if "on_uncertain" in task_data and task_data["on_uncertain"] not in (
+                    "retry",
+                    "halt",
+                ):
+                    errors.append(f"{ptr}/on_uncertain: must be 'retry' or 'halt'")
+
         if errors:
             raise WorkflowDefinitionError(
                 f"Workflow definition has {len(errors)} error(s): {'; '.join(errors)}",
@@ -220,6 +226,13 @@ def load_workflow_from_json(
                     f"task {task_id}: inputs must be an object, got {raw_inputs!r}"
                 )
 
+            raw_on_uncertain = task_data.get("on_uncertain", "retry")
+            if raw_on_uncertain not in ("retry", "halt"):
+                raise WorkflowDefinitionError(
+                    f"task {task_id}: on_uncertain must be 'retry' or 'halt', "
+                    f"got {raw_on_uncertain!r}"
+                )
+
             task = Task(
                 task_id=task_data["task_id"],
                 workflow_id=workflow_id,
@@ -230,6 +243,7 @@ def load_workflow_from_json(
                 retry_policy=retry_policy,
                 timeout_seconds=timeout_seconds,
                 inputs=dict(raw_inputs),
+                on_uncertain=raw_on_uncertain,
             )
         except KeyError as e:
             raise WorkflowDefinitionError(

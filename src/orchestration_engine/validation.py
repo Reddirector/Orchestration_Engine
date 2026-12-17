@@ -96,6 +96,12 @@ def get_workflow_validation_error(workflow: Workflow) -> str | None:
                     f"got {task.timeout_seconds!r}"
                 )
 
+        if task.on_uncertain not in ("retry", "halt"):
+            return (
+                f"task {task.task_id}: on_uncertain must be 'retry' or 'halt', "
+                f"got {task.on_uncertain!r}"
+            )
+
         for dependency in task.dependencies:
             if dependency == task.task_id:
                 return f"task {task.task_id} has a self-dependency"

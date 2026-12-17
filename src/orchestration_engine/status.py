@@ -20,6 +20,10 @@ def get_workflow_status(workflow: Workflow) -> WorkflowStatus:
     and SUCCEEDED only if every task succeeded.
     """
     for task in workflow.tasks:
+        if task.state in (TaskState.FAILED, TaskState.CANCELLED, TaskState.IN_DOUBT):
+            return WorkflowStatus.FAILED
+
+    for task in workflow.tasks:
         if task.state in (
             TaskState.PENDING,
             TaskState.READY,
@@ -27,10 +31,6 @@ def get_workflow_status(workflow: Workflow) -> WorkflowStatus:
             TaskState.RETRY_WAIT,
         ):
             return WorkflowStatus.RUNNING
-
-    for task in workflow.tasks:
-        if task.state in (TaskState.FAILED, TaskState.CANCELLED):
-            return WorkflowStatus.FAILED
 
     return WorkflowStatus.SUCCEEDED
 
@@ -69,6 +69,11 @@ def get_run_status(conn: sqlite3.Connection, run_id: str) -> WorkflowStatus:
 
     for tid in task_ids:
         state = latest_states.get(tid, TaskState.PENDING)
+        if state in (TaskState.FAILED, TaskState.CANCELLED, TaskState.IN_DOUBT):
+            return WorkflowStatus.FAILED
+
+    for tid in task_ids:
+        state = latest_states.get(tid, TaskState.PENDING)
         if state in (
             TaskState.PENDING,
             TaskState.READY,
@@ -76,10 +81,5 @@ def get_run_status(conn: sqlite3.Connection, run_id: str) -> WorkflowStatus:
             TaskState.RETRY_WAIT,
         ):
             return WorkflowStatus.RUNNING
-
-    for tid in task_ids:
-        state = latest_states.get(tid, TaskState.PENDING)
-        if state in (TaskState.FAILED, TaskState.CANCELLED):
-            return WorkflowStatus.FAILED
 
     return WorkflowStatus.SUCCEEDED

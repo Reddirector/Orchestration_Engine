@@ -278,10 +278,11 @@ def test_process_task_target_success_and_error() -> None:
 
     p1, c1 = ctx.Pipe()
     _process_task_target(task, lambda _t: True, c1)
-    ok, output, err = p1.recv()
+    ok, output, err, uncertain = p1.recv()
     assert ok is True
     assert output is None
     assert err is None
+    assert uncertain is False
     p1.close()
 
     p2, c2 = ctx.Pipe()
@@ -290,10 +291,11 @@ def test_process_task_target_success_and_error() -> None:
         raise ValueError("boom")
 
     _process_task_target(task, crasher, c2)
-    ok, output, err = p2.recv()
+    ok, output, err, uncertain = p2.recv()
     assert ok is False
     assert output is None
     assert "ValueError: boom" in (err or "")
+    assert uncertain is True
     p2.close()
 
 

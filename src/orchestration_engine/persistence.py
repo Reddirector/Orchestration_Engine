@@ -393,3 +393,68 @@ def force_complete_task(
 
     conn.commit()
     logger.info("Task '%s' in run '%s' was force-completed by AI: %s", task_id, run_id, reason)
+
+
+def resolve_in_doubt(
+    conn: sqlite3.Connection,
+    run_id: str,
+    task_id: str,
+    decision: str,
+    *,
+    reason: str | None = None,
+    timestamp: float | None = None,
+) -> str:
+    """Resolve an IN_DOUBT task by marking it 'succeed' or allowing a 'retry'.
+
+    Records the resolution decision in task_events and re-opens the run so
+    resume_run can continue execution.
+    """
+    if decision not in ("succeed", "retry"):
+        raise OrchestrationError(
+            f"decision must be 'succeed' or 'retry', got {decision!r}"
+        )
+
+    _migrate_database(conn)
+    cursor = conn.cursor()
+    cursor.execute("SELECT workflow_id FROM runs WHERE run_id = ?", (run_id,))
+    run_row = cursor.fetchone()
+    if run_row is None:
+        raise OrchestrationError(f"Run '{run_id}' not found.")
+    wf_id = run_row[0]
+
+    cursor.execute(
+        """
+        SELECT new_state, attempt_count
+        FROM task_events
+        WHERE run_id = ? AND task_id = ?
+        ORDER BY id DESC
+        LIMIT 1
+        """,
+        (run_id, task_id),
+    )
+    ev_row = cursor.fetchone()
+    if ev_row is None or ev_row[0] != "in_doubt":
+        current = ev_row[0] if ev_row else None
+        raise OrchestrationError(
+            f"Task '{task_id}' in run '{run_id}' is not in 'in_doubt' state (got {current!r})"
+        )
+
+    attempt_count = int(ev_row[1])
+    new_state = "succeeded" if decision == "succeed" else "ready"
+    now = time.time() if timestamp is None else timestamp
+    note = f"resolved ({decision}): {reason}" if reason else f"resolved ({decision})"
+
+    conn.execute(
+        """
+        INSERT INTO task_events
+        (run_id, workflow_id, task_id, old_state, new_state, timestamp, attempt_count, error)
+        VALUES (?, ?, ?, 'in_doubt', ?, ?, ?, ?)
+        """,
+        (run_id, wf_id, task_id, new_state, now, attempt_count, note),
+    )
+    conn.execute(
+        "UPDATE runs SET status = 'running', finished_at = NULL WHERE run_id = ?",
+        (run_id,),
+    )
+    conn.commit()
+    return new_state
