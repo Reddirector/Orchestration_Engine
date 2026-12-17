@@ -7,6 +7,7 @@ with isolated scoped inputs, error bubbling, and hierarchical run tracking.
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import sqlite3
 import time
 from collections.abc import Callable
@@ -63,6 +64,7 @@ def execute_subworkflow(
     *,
     time_source: Callable[[], float] = time.time,
     max_concurrency: int = 1,
+    subworkflow_key: str | None = None,
 ) -> TaskResult:
     """Execute a child workflow synchronously on behalf of a parent task.
 
@@ -81,7 +83,14 @@ def execute_subworkflow(
     # Derive deterministic child_run_id from parent task's idempotency_key so retries/resume match
     if parent_task._run_id is None:
         parent_task._run_id = parent_run_id
-    derived_child_run_id = f"sub-{parent_task.idempotency_key}"
+    parent_key = parent_task.idempotency_key
+    if subworkflow_key is None:
+        derived_child_run_id = f"sub-{parent_key}"
+    else:
+        digest = hashlib.sha256(
+            f"{len(parent_key)}:{parent_key}:{subworkflow_key}".encode("utf-8")
+        ).hexdigest()
+        derived_child_run_id = f"sub-{digest}"
 
     # Run the child workflow
     child_run_id = run_workflow(

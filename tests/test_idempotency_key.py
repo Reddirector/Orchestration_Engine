@@ -381,3 +381,184 @@ def test_subworkflow_child_key_identical_across_resume_run(tmp_path: Path) -> No
     assert status == WorkflowStatus.SUCCEEDED
     assert len(child_keys) == 2
     assert child_keys[0] == child_keys[1]
+
+
+def test_parent_task_two_subworkflows_different_orders_and_retry(tmp_path: Path) -> None:
+    engine_db = tmp_path / "engine.db"
+    effects_db = tmp_path / "effects.db"
+    with sqlite3.connect(effects_db) as econn:
+        econn.execute(
+            "CREATE TABLE effects (order_id TEXT NOT NULL, idempotency_key TEXT NOT NULL UNIQUE)"
+        )
+        econn.commit()
+
+    def child_runner(child_task: Task) -> bool:
+        order_id = str(child_task.inputs["order_id"])
+        with sqlite3.connect(effects_db, timeout=10.0) as econn:
+            try:
+                econn.execute(
+                    "INSERT INTO effects (order_id, idempotency_key) VALUES (?, ?)",
+                    (order_id, child_task.idempotency_key),
+                )
+                econn.commit()
+            except sqlite3.IntegrityError:
+                pass
+        return True
+
+    def parent_runner(parent_task: Task) -> TaskResult:
+        sub_conn = get_connection(engine_db)
+        try:
+            for order_id in ("order-1", "order-2"):
+                sub_wf = Workflow(
+                    workflow_id="order-wf",
+                    name="Order WF",
+                    description="d",
+                    tasks=[
+                        Task(
+                            task_id="charge-order",
+                            workflow_id="order-wf",
+                            name="Charge Order",
+                            description="d",
+                            dependencies=[],
+                            state=TaskState.PENDING,
+                            retry_policy=RetryPolicy(max_attempts=1, delay_seconds=0.0),
+                            inputs={"order_id": order_id},
+                        )
+                    ],
+                )
+                res = execute_subworkflow(
+                    sub_conn,
+                    parent_task._run_id or "p",
+                    parent_task,
+                    sub_wf,
+                    child_runner,
+                    subworkflow_key=order_id,
+                )
+                if not res.ok:
+                    return res
+        finally:
+            sub_conn.close()
+        return TaskResult(ok=parent_task.attempt_count >= 2)
+
+    parent_task = Task(
+        task_id="process-orders",
+        workflow_id="parent-orders-wf",
+        name="Process Orders",
+        description="d",
+        dependencies=[],
+        state=TaskState.PENDING,
+        retry_policy=RetryPolicy(max_attempts=2, delay_seconds=0.01),
+    )
+    conn = get_connection(engine_db)
+    try:
+        run_workflow(
+            Workflow("parent-orders-wf", "Parent Orders WF", "d", [parent_task]),
+            {},
+            time.time,
+            parent_runner,
+            conn,
+            run_id="parent-orders-run-1",
+        )
+    finally:
+        conn.close()
+
+    with sqlite3.connect(effects_db) as econn:
+        rows = econn.execute(
+            "SELECT order_id, idempotency_key FROM effects ORDER BY rowid ASC"
+        ).fetchall()
+    assert [r[0] for r in rows] == ["order-1", "order-2"]
+
+
+def test_reused_child_run_id_tables_with_changed_inputs(tmp_path: Path) -> None:
+    import json as json_mod
+
+    engine_db = tmp_path / "engine.db"
+    conn = get_connection(engine_db)
+    observed_child_run_ids: list[str] = []
+
+    def child_runner(child_task: Task) -> TaskResult:
+        return TaskResult(ok=True, output={"amount": child_task.inputs["amount"]})
+
+    def parent_runner(parent_task: Task) -> TaskResult:
+        amount = 100 if parent_task.attempt_count == 1 else 200
+        sub_wf = Workflow(
+            workflow_id="child-reuse-wf",
+            name="Child Reuse WF",
+            description="d",
+            tasks=[
+                Task(
+                    task_id="child-step",
+                    workflow_id="child-reuse-wf",
+                    name="Child Step",
+                    description="d",
+                    dependencies=[],
+                    state=TaskState.PENDING,
+                    retry_policy=RetryPolicy(max_attempts=1, delay_seconds=0.0),
+                    inputs={"amount": amount},
+                )
+            ],
+        )
+        sub_conn = get_connection(engine_db)
+        try:
+            res = execute_subworkflow(
+                sub_conn,
+                parent_task._run_id or "p",
+                parent_task,
+                sub_wf,
+                child_runner,
+            )
+            assert isinstance(res.output, dict)
+            observed_child_run_ids.append(str(res.output["child_run_id"]))
+        finally:
+            sub_conn.close()
+        return TaskResult(ok=parent_task.attempt_count >= 2)
+
+    parent_task = Task(
+        task_id="parent-reuse",
+        workflow_id="parent-reuse-wf",
+        name="Parent Reuse",
+        description="d",
+        dependencies=[],
+        state=TaskState.PENDING,
+        retry_policy=RetryPolicy(max_attempts=2, delay_seconds=0.01),
+    )
+    try:
+        run_workflow(
+            Workflow("parent-reuse-wf", "Parent Reuse WF", "d", [parent_task]),
+            {},
+            time.time,
+            parent_runner,
+            conn,
+            run_id="parent-reuse-run-1",
+        )
+        assert len(observed_child_run_ids) == 2
+        assert observed_child_run_ids[0] == observed_child_run_ids[1]
+        child_run_id = observed_child_run_ids[0]
+
+        sub_runs = conn.execute(
+            "SELECT parent_run_id, parent_task_id, child_run_id, workflow_id, status "
+            "FROM subworkflow_runs WHERE child_run_id = ?",
+            (child_run_id,),
+        ).fetchall()
+        events = conn.execute(
+            "SELECT id, task_id, old_state, new_state, attempt_count "
+            "FROM task_events WHERE run_id = ? ORDER BY id ASC",
+            (child_run_id,),
+        ).fetchall()
+        run_row = conn.execute(
+            "SELECT status, definition_json FROM runs WHERE run_id = ?",
+            (child_run_id,),
+        ).fetchone()
+    finally:
+        conn.close()
+
+    assert run_row is not None
+    print(f"subworkflow_runs: {sub_runs}")
+    print(f"task_events: {events}")
+    print(f"runs.status: {run_row[0]}")
+    print(f"runs.definition_json: {run_row[1]}")
+
+    assert len(sub_runs) == 1
+    assert len(events) == 6
+    parsed_def = json_mod.loads(run_row[1])
+    assert parsed_def["tasks"][0]["inputs"] == {"amount": 100}
