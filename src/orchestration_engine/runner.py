@@ -62,12 +62,19 @@ def _process_task_target(
 
 
 def _serialize_workflow(workflow: Workflow) -> str:
-    data = {
-        "workflow_id": workflow.workflow_id,
-        "name": workflow.name,
-        "description": workflow.description,
-        "default_timeout_seconds": workflow.default_timeout_seconds,
-        "tasks": [
+    serialized_tasks: list[dict[str, Any]] = []
+    for task in workflow.tasks:
+        if not isinstance(task.inputs, dict):
+            raise WorkflowValidationError(
+                f"task {task.task_id}: inputs must be a dict, got {type(task.inputs).__name__}"
+            )
+        try:
+            json.dumps(task.inputs)
+        except (TypeError, ValueError) as exc:
+            raise WorkflowValidationError(
+                f"task {task.task_id}: inputs must be JSON-serializable: {exc}"
+            ) from exc
+        serialized_tasks.append(
             {
                 "task_id": task.task_id,
                 "name": task.name,
@@ -78,9 +85,15 @@ def _serialize_workflow(workflow: Workflow) -> str:
                     "delay_seconds": task.retry_policy.delay_seconds,
                 },
                 "timeout_seconds": task.timeout_seconds,
+                "inputs": task.inputs,
             }
-            for task in workflow.tasks
-        ],
+        )
+    data = {
+        "workflow_id": workflow.workflow_id,
+        "name": workflow.name,
+        "description": workflow.description,
+        "default_timeout_seconds": workflow.default_timeout_seconds,
+        "tasks": serialized_tasks,
     }
     return json.dumps(data)
 

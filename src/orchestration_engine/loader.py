@@ -133,6 +133,9 @@ def load_workflow_from_json(
                             f"{ptr}/timeout_seconds: must be a non-negative number or null"
                         )
 
+                if "inputs" in task_data and not isinstance(task_data["inputs"], dict):
+                    errors.append(f"{ptr}/inputs: must be an object")
+
         if errors:
             raise WorkflowDefinitionError(
                 f"Workflow definition has {len(errors)} error(s): {'; '.join(errors)}",
@@ -211,6 +214,12 @@ def load_workflow_from_json(
             else:
                 timeout_seconds = 30.0
 
+            raw_inputs = task_data.get("inputs", {})
+            if not isinstance(raw_inputs, dict):
+                raise WorkflowDefinitionError(
+                    f"task {task_id}: inputs must be an object, got {raw_inputs!r}"
+                )
+
             task = Task(
                 task_id=task_data["task_id"],
                 workflow_id=workflow_id,
@@ -220,6 +229,7 @@ def load_workflow_from_json(
                 state=TaskState.PENDING,
                 retry_policy=retry_policy,
                 timeout_seconds=timeout_seconds,
+                inputs=dict(raw_inputs),
             )
         except KeyError as e:
             raise WorkflowDefinitionError(
