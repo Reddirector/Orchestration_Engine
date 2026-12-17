@@ -8,11 +8,13 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
+import json
 import sqlite3
 import time
 from collections.abc import Callable
 from typing import Any
 
+from orchestration_engine.errors import WorkflowValidationError
 from orchestration_engine.models import (
     Task,
     TaskResult,
@@ -20,7 +22,7 @@ from orchestration_engine.models import (
     WorkflowStatus,
 )
 from orchestration_engine.persistence import get_connection
-from orchestration_engine.runner import run_workflow
+from orchestration_engine.runner import _serialize_workflow, run_workflow
 
 
 @dataclasses.dataclass(frozen=True)
@@ -43,10 +45,18 @@ def _init_subworkflow_tables(conn: sqlite3.Connection) -> None:
                 child_run_id TEXT NOT NULL PRIMARY KEY,
                 workflow_id TEXT NOT NULL,
                 status TEXT NOT NULL,
-                created_at REAL NOT NULL
+                created_at REAL NOT NULL,
+                parent_attempt INTEGER NOT NULL DEFAULT 0
             )
             """
         )
+        cols = {
+            row[1] for row in conn.execute("PRAGMA table_info(subworkflow_runs)").fetchall()
+        }
+        if "parent_attempt" not in cols:
+            conn.execute(
+                "ALTER TABLE subworkflow_runs ADD COLUMN parent_attempt INTEGER NOT NULL DEFAULT 0"
+            )
         conn.execute(
             """
             CREATE INDEX IF NOT EXISTS idx_subworkflow_parent
@@ -92,6 +102,31 @@ def execute_subworkflow(
         ).hexdigest()
         derived_child_run_id = f"sub-{digest}"
 
+    existing_sub = conn.execute(
+        "SELECT parent_attempt FROM subworkflow_runs WHERE child_run_id = ?",
+        (derived_child_run_id,),
+    ).fetchone()
+    if existing_sub is not None and int(existing_sub[0]) == parent_task.attempt_count:
+        raise WorkflowValidationError(
+            f"execute_subworkflow called multiple times for parent task {parent_task.task_id!r} "
+            f"(attempt {parent_task.attempt_count}) without distinct subworkflow_key"
+        )
+
+    try:
+        existing_run = conn.execute(
+            "SELECT definition_json FROM runs WHERE run_id = ?",
+            (derived_child_run_id,),
+        ).fetchone()
+    except sqlite3.OperationalError:
+        existing_run = None
+    if existing_run is not None:
+        new_def_json = _serialize_workflow(subworkflow)
+        if json.loads(existing_run[0]) != json.loads(new_def_json):
+            raise WorkflowValidationError(
+                f"reused child run_id {derived_child_run_id!r} has differing workflow definition "
+                f"or inputs: stored={existing_run[0]} new={new_def_json}"
+            )
+
     # Run the child workflow
     child_run_id = run_workflow(
         workflow=subworkflow,
@@ -112,14 +147,21 @@ def execute_subworkflow(
         conn.execute(
             """
             INSERT INTO subworkflow_runs (
-                parent_run_id, parent_task_id, child_run_id, workflow_id, status, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?)
+                parent_run_id,
+                parent_task_id,
+                child_run_id,
+                workflow_id,
+                status,
+                created_at,
+                parent_attempt
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(child_run_id) DO UPDATE SET
                 parent_run_id = excluded.parent_run_id,
                 parent_task_id = excluded.parent_task_id,
                 workflow_id = excluded.workflow_id,
                 status = excluded.status,
-                created_at = excluded.created_at
+                created_at = excluded.created_at,
+                parent_attempt = excluded.parent_attempt
             """,
             (
                 parent_run_id,
@@ -128,6 +170,7 @@ def execute_subworkflow(
                 subworkflow.workflow_id,
                 status.value,
                 time_source(),
+                parent_task.attempt_count,
             ),
         )
 
@@ -137,7 +180,6 @@ def execute_subworkflow(
         "SELECT task_id, output_json, error FROM task_outputs WHERE run_id = ?",
         (child_run_id,),
     )
-    import json
 
     errors: list[str] = []
     for tid, out_json, err in cursor.fetchall():
@@ -171,6 +213,7 @@ def make_subworkflow_runner(
     *,
     conn_factory: Callable[[], sqlite3.Connection] | None = None,
     max_concurrency: int = 1,
+    subworkflow_key: str | None = None,
 ) -> Callable[[Task], TaskResult]:
     """Create a Task runner function that delegates execution to a child workflow."""
 
@@ -185,6 +228,7 @@ def make_subworkflow_runner(
             subworkflow=subworkflow,
             task_runner=child_task_runner,
             max_concurrency=max_concurrency,
+            subworkflow_key=subworkflow_key,
         )
 
     return runner

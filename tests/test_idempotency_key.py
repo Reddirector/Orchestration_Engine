@@ -9,10 +9,11 @@ from pathlib import Path
 
 import pytest
 
+from orchestration_engine.errors import WorkflowValidationError
 from orchestration_engine.models import RetryPolicy, Task, TaskResult, TaskState, Workflow, WorkflowStatus
 from orchestration_engine.persistence import get_connection
 from orchestration_engine.runner import resume_run, run_workflow
-from orchestration_engine.subworkflows import execute_subworkflow
+from orchestration_engine.subworkflows import execute_subworkflow, make_subworkflow_runner
 
 
 def _record_key_and_fail_first(task: Task) -> bool:
@@ -480,7 +481,7 @@ def test_reused_child_run_id_tables_with_changed_inputs(tmp_path: Path) -> None:
         return TaskResult(ok=True, output={"amount": child_task.inputs["amount"]})
 
     def parent_runner(parent_task: Task) -> TaskResult:
-        amount = 100 if parent_task.attempt_count == 1 else 200
+        amount = 100
         sub_wf = Workflow(
             workflow_id="child-reuse-wf",
             name="Child Reuse WF",
@@ -562,3 +563,198 @@ def test_reused_child_run_id_tables_with_changed_inputs(tmp_path: Path) -> None:
     assert len(events) == 6
     parsed_def = json_mod.loads(run_row[1])
     assert parsed_def["tasks"][0]["inputs"] == {"amount": 100}
+
+
+def test_two_subworkflow_calls_without_key_in_same_attempt_raises(tmp_path: Path) -> None:
+    engine_db = tmp_path / "engine.db"
+    conn = get_connection(engine_db)
+    child_calls = 0
+
+    def child_runner(_child_task: Task) -> bool:
+        nonlocal child_calls
+        child_calls += 1
+        return True
+
+    def _make_child() -> Workflow:
+        return Workflow(
+            workflow_id="child-dup-wf",
+            name="Child Dup WF",
+            description="d",
+            tasks=[
+                Task(
+                    task_id="child-step",
+                    workflow_id="child-dup-wf",
+                    name="Child Step",
+                    description="d",
+                    dependencies=[],
+                    state=TaskState.PENDING,
+                    retry_policy=RetryPolicy(max_attempts=1, delay_seconds=0.0),
+                )
+            ],
+        )
+
+    parent_task = Task(
+        task_id="parent-dup",
+        workflow_id="parent-dup-wf",
+        name="Parent Dup",
+        description="d",
+        dependencies=[],
+        state=TaskState.RUNNING,
+        retry_policy=RetryPolicy(max_attempts=2, delay_seconds=0.01),
+        attempt_count=1,
+        _run_id="parent-dup-run-1",
+    )
+    try:
+        execute_subworkflow(conn, "parent-dup-run-1", parent_task, _make_child(), child_runner)
+        with pytest.raises(WorkflowValidationError, match="subworkflow_key"):
+            execute_subworkflow(conn, "parent-dup-run-1", parent_task, _make_child(), child_runner)
+        assert child_calls == 1
+
+        # Retry of the parent (attempt_count=2) with one call still works
+        parent_task.attempt_count = 2
+        res = execute_subworkflow(conn, "parent-dup-run-1", parent_task, _make_child(), child_runner)
+        assert res.ok is True
+        assert child_calls == 2
+    finally:
+        conn.close()
+
+
+def test_reused_child_run_id_differing_definition_or_inputs_raises(tmp_path: Path) -> None:
+    engine_db = tmp_path / "engine.db"
+    conn = get_connection(engine_db)
+    child_calls = 0
+
+    def child_runner(_child_task: Task) -> bool:
+        nonlocal child_calls
+        child_calls += 1
+        return True
+
+    def _make_child(amount: int) -> Workflow:
+        return Workflow(
+            workflow_id="child-mismatch-wf",
+            name="Child Mismatch WF",
+            description="d",
+            tasks=[
+                Task(
+                    task_id="child-step",
+                    workflow_id="child-mismatch-wf",
+                    name="Child Step",
+                    description="d",
+                    dependencies=[],
+                    state=TaskState.PENDING,
+                    retry_policy=RetryPolicy(max_attempts=1, delay_seconds=0.0),
+                    inputs={"amount": amount},
+                )
+            ],
+        )
+
+    parent_task = Task(
+        task_id="parent-mismatch",
+        workflow_id="parent-mismatch-wf",
+        name="Parent Mismatch",
+        description="d",
+        dependencies=[],
+        state=TaskState.RUNNING,
+        retry_policy=RetryPolicy(max_attempts=2, delay_seconds=0.01),
+        attempt_count=1,
+        _run_id="parent-mismatch-run-1",
+    )
+    try:
+        res1 = execute_subworkflow(
+            conn, "parent-mismatch-run-1", parent_task, _make_child(100), child_runner
+        )
+        assert isinstance(res1.output, dict)
+        child_run_id = str(res1.output["child_run_id"])
+        old_row = conn.execute(
+            "SELECT definition_json FROM runs WHERE run_id = ?", (child_run_id,)
+        ).fetchone()
+        assert old_row is not None
+        print(f"old definition_json: {old_row[0]}")
+
+        parent_task.attempt_count = 2
+        with pytest.raises(WorkflowValidationError, match="differ") as exc_info:
+            execute_subworkflow(
+                conn, "parent-mismatch-run-1", parent_task, _make_child(200), child_runner
+            )
+        print(f"new mismatch error: {exc_info.value}")
+        assert child_calls == 1
+
+        after_row = conn.execute(
+            "SELECT definition_json FROM runs WHERE run_id = ?", (child_run_id,)
+        ).fetchone()
+        assert after_row == old_row
+    finally:
+        conn.close()
+
+
+def test_make_subworkflow_runner_accepts_subworkflow_key(tmp_path: Path) -> None:
+    engine_db = tmp_path / "engine.db"
+    child_wf_1 = Workflow(
+        workflow_id="wrap-wf",
+        name="Wrap WF",
+        description="d",
+        tasks=[
+            Task(
+                task_id="wrap-step",
+                workflow_id="wrap-wf",
+                name="Wrap Step",
+                description="d",
+                dependencies=[],
+                state=TaskState.PENDING,
+                retry_policy=RetryPolicy(max_attempts=1, delay_seconds=0.0),
+                inputs={"inst": 1},
+            )
+        ],
+    )
+    child_wf_2 = Workflow(
+        workflow_id="wrap-wf",
+        name="Wrap WF",
+        description="d",
+        tasks=[
+            Task(
+                task_id="wrap-step",
+                workflow_id="wrap-wf",
+                name="Wrap Step",
+                description="d",
+                dependencies=[],
+                state=TaskState.PENDING,
+                retry_policy=RetryPolicy(max_attempts=1, delay_seconds=0.0),
+                inputs={"inst": 2},
+            )
+        ],
+    )
+    seen_keys: list[str] = []
+
+    def child_runner(t: Task) -> bool:
+        seen_keys.append(t.idempotency_key)
+        return True
+
+    r1 = make_subworkflow_runner(
+        child_wf_1,
+        child_runner,
+        conn_factory=lambda: get_connection(engine_db),
+        subworkflow_key="inst-1",
+    )
+    r2 = make_subworkflow_runner(
+        child_wf_2,
+        child_runner,
+        conn_factory=lambda: get_connection(engine_db),
+        subworkflow_key="inst-2",
+    )
+
+    parent_task = Task(
+        task_id="wrap-parent",
+        workflow_id="wrap-parent-wf",
+        name="Wrap Parent",
+        description="d",
+        dependencies=[],
+        state=TaskState.RUNNING,
+        retry_policy=RetryPolicy(max_attempts=1, delay_seconds=0.0),
+        attempt_count=1,
+        _run_id="wrap-parent-run-1",
+    )
+    res1 = r1(parent_task)
+    res2 = r2(parent_task)
+    assert res1.ok and res2.ok
+    assert len(seen_keys) == 2
+    assert seen_keys[0] != seen_keys[1]
