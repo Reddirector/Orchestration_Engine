@@ -9,11 +9,11 @@ regenbench/drift/natural_classifier.py:108 - return NO_CALL when arguments canno
 regenbench/guards/analyzer.py:42 - ignore error if swallowed tracker fails during recording in pre-call analyzer
 regenbench/guards/analyzer.py:145 - ignore error if swallowed tracker fails during recording in post-call analyzer
 regenbench/guards/g8_engine.py:132 - ignore cleanup exception when closing temporary client connection
-regenbench/guards/g8_engine.py:343 - ignore exception during cleanup of background session
+regenbench/guards/g8_engine.py:344 - ignore exception during cleanup of background session
 regenbench/guards/intentguard/guard.py:135 - ignore error if swallowed tracker fails during recording in guard
 regenbench/guards/intentguard/normalize.py:17 - ignore error if swallowed tracker fails during recording in normalizer
-regenbench/harness/runner.py:136 - ignore process termination failure when cleaning up worker process
-regenbench/harness/runner.py:144 - ignore wait timeout exception when killing worker process
+regenbench/harness/runner.py:140 - ignore process termination failure when cleaning up worker process
+regenbench/harness/runner.py:148 - ignore wait timeout exception when killing worker process
 regenbench/harness/worker.py:162 - ignore socket closure exception during worker tear-down
 regenbench/harness/worker.py:184 - extract exception type name for ledger without re-raising to record crash
 regenbench/harness/worker.py:198 - ignore failure when saving final worker ledger state

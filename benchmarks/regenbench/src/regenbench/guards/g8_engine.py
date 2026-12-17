@@ -220,6 +220,7 @@ class G8EngineGuard(Guard):
 
 def run_g8_worker(args: Any, scenario: Any) -> None:
     import orchestration_engine
+
     from regenbench.harness.worker import execute_call
 
     workdir = Path(args.workdir)
@@ -239,7 +240,7 @@ def run_g8_worker(args: Any, scenario: Any) -> None:
         max_attempts=3 if is_three_arm else 1,
         delay_seconds=0.0,
     )
-    use_timeout = (is_key_arm or is_halt_arm) and args.crash_point == "CP-E"
+    use_timeout = is_three_arm and args.crash_point == "CP-E"
     executor_mode = "thread" if use_timeout else "_inline"
     target_timeout = 0.5 if use_timeout else 30.0
     ctrl_deps = [] if is_three_arm else ["target"]

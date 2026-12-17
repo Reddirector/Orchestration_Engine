@@ -83,8 +83,12 @@ class TrialRunner:
 
         env_w = None
         if guard_id == "G8_before":
-            repo_root = Path(__file__).resolve().parents[5]
-            before_src = repo_root.parent / "engine-1d4d4d1" / "src"
+            env_override = os.environ.get("REGENBENCH_BEFORE_ENGINE_SRC")
+            if env_override:
+                before_src = Path(env_override)
+            else:
+                repo_root = Path(__file__).resolve().parents[5]
+                before_src = repo_root.parent / "engine-1d4d4d1" / "src"
             regen_src = Path(__file__).resolve().parents[2]
             if before_src.exists():
                 env_w = dict(os.environ)
