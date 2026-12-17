@@ -98,7 +98,7 @@ def execute_subworkflow(
         derived_child_run_id = f"sub-{parent_key}"
     else:
         digest = hashlib.sha256(
-            f"{len(parent_key)}:{parent_key}:{subworkflow_key}".encode("utf-8")
+            f"{len(parent_key)}:{parent_key}:{subworkflow_key}".encode()
         ).hexdigest()
         derived_child_run_id = f"sub-{digest}"
 

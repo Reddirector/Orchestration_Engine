@@ -2,12 +2,11 @@ from __future__ import annotations
 
 import os
 import sqlite3
-import subprocess
-import sys
 import time
 from pathlib import Path
 
 import pytest
+from _process_helpers import run_until_marker_and_kill
 
 from orchestration_engine import resolve_in_doubt
 from orchestration_engine.dead_letter import DeadLetterQueue, create_dlq_hook
@@ -28,7 +27,8 @@ from orchestration_engine.sagas import SagaStatus, compensate_saga, run_saga
 def _init_effects_db(db_path: Path) -> None:
     with sqlite3.connect(db_path, timeout=10.0) as conn:
         conn.execute(
-            "CREATE TABLE IF NOT EXISTS effects (run_id TEXT, task_id TEXT, attempt INTEGER, idempotency_key TEXT)"
+            "CREATE TABLE IF NOT EXISTS effects "
+            "(run_id TEXT, task_id TEXT, attempt INTEGER, idempotency_key TEXT)"
         )
         conn.commit()
 
@@ -43,13 +43,13 @@ def _commit_then_sleep(task: Task) -> bool:
         conn.commit()
     marker = task.inputs.get("marker")
     if marker:
-        Path(marker).write_text("committed", encoding="utf-8")
+        Path(marker).write_text(str(os.getpid()), encoding="utf-8")
     time.sleep(float(task.inputs["sleep_seconds"]))
     return True
 
 
 def _marker_then_sleep_before_commit(task: Task) -> bool:
-    Path(task.inputs["marker"]).write_text("before_commit", encoding="utf-8")
+    Path(task.inputs["marker"]).write_text(str(os.getpid()), encoding="utf-8")
     time.sleep(float(task.inputs["sleep_seconds"]))
     with sqlite3.connect(task.inputs["effects_db"], timeout=10.0) as conn:
         conn.execute(
@@ -164,24 +164,17 @@ dep = Task(
     retry_policy=RetryPolicy(max_attempts=1, delay_seconds=0.0),
     inputs={{"effects_db": {str(effects_db)!r}}},
 )
-run_workflow(Workflow("wf-crash-after", "WF", "d", [t1, dep]), {{}}, time.time, _commit_then_sleep, conn, executor="process", run_id={run_id!r})
+run_workflow(
+    Workflow("wf-crash-after", "WF", "d", [t1, dep]),
+    {{}},
+    time.time,
+    _commit_then_sleep,
+    conn,
+    executor="process",
+    run_id={run_id!r},
+)
 """
-    env = dict(os.environ)
-    env["PYTHONPATH"] = "src;."
-    proc = subprocess.Popen([sys.executable, "-c", child_code], env=env)
-    try:
-        deadline = time.perf_counter() + 10.0
-        while not marker.exists():
-            if proc.poll() is not None:
-                raise RuntimeError(f"Child exited early: {proc.returncode}")
-            if time.perf_counter() > deadline:
-                raise TimeoutError("Timed out waiting for marker")
-            time.sleep(0.02)
-        subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], check=True)
-        proc.wait(timeout=5.0)
-    finally:
-        if proc.poll() is None:
-            proc.kill()
+    run_until_marker_and_kill(child_code, marker)
 
     conn = get_connection(engine_db)
     try:
@@ -229,24 +222,17 @@ t1 = Task(
     on_uncertain="halt",
     inputs={{"effects_db": {str(effects_db)!r}, "marker": {str(marker)!r}, "sleep_seconds": 30.0}},
 )
-run_workflow(Workflow("wf-crash-before", "WF", "d", [t1]), {{}}, time.time, _marker_then_sleep_before_commit, conn, executor="process", run_id={run_id!r})
+run_workflow(
+    Workflow("wf-crash-before", "WF", "d", [t1]),
+    {{}},
+    time.time,
+    _marker_then_sleep_before_commit,
+    conn,
+    executor="process",
+    run_id={run_id!r},
+)
 """
-    env = dict(os.environ)
-    env["PYTHONPATH"] = "src;."
-    proc = subprocess.Popen([sys.executable, "-c", child_code], env=env)
-    try:
-        deadline = time.perf_counter() + 10.0
-        while not marker.exists():
-            if proc.poll() is not None:
-                raise RuntimeError(f"Child exited early: {proc.returncode}")
-            if time.perf_counter() > deadline:
-                raise TimeoutError("Timed out waiting for marker")
-            time.sleep(0.02)
-        subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], check=True)
-        proc.wait(timeout=5.0)
-    finally:
-        if proc.poll() is None:
-            proc.kill()
+    run_until_marker_and_kill(child_code, marker)
 
     conn = get_connection(engine_db)
     try:
@@ -662,7 +648,8 @@ def test_resolve_in_doubt_retry_with_max_attempts_1_and_second_uncertain_failure
         assert seen_keys[0] == seen_keys[1]
 
         ev = conn.execute(
-            "SELECT new_state FROM task_events WHERE run_id = ? AND task_id = 'pay' ORDER BY id DESC LIMIT 1",
+            "SELECT new_state FROM task_events "
+            "WHERE run_id = ? AND task_id = 'pay' ORDER BY id DESC LIMIT 1",
             (run_id,),
         ).fetchone()
         assert ev is not None and ev[0] == TaskState.IN_DOUBT.value

@@ -344,8 +344,11 @@ def compensate_saga(
                 )
             compensation_errors[tid] = err_msg
 
+    saga_status = (
+        SagaStatus.COMPENSATED if not compensation_errors else SagaStatus.COMPENSATION_FAILED
+    )
     return SagaResult(
-        status=SagaStatus.COMPENSATED if not compensation_errors else SagaStatus.COMPENSATION_FAILED,
+        status=saga_status,
         workflow_run_id=run_id,
         workflow_status=WorkflowStatus.FAILED,
         compensated_tasks=compensated_tasks,
