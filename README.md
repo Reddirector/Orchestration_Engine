@@ -59,6 +59,10 @@ In a synthetic benchmark with a mock service that honours idempotency keys (30 t
 
 See [benchmarks/regenbench/docs/G8_RESULTS.md](benchmarks/regenbench/docs/G8_RESULTS.md) for the full 5,400-trial matrix, crash-point breakdown, and limitations.
 
+### Idempotency Key Scope
+
+Because the engine cannot distinguish a reworded retry from a genuinely changed request without caller-supplied intent, `Task` provides an opt-in `task.idempotency_key_for(intent)` helper alongside the unchanged step-level `task.idempotency_key`. In the G8c addendum (`CP-B2` and `CP-C`, 30 trials per variant), `task.idempotency_key_for(payload)` reduced wrongly blocked changed requests (`30/90` vs `90/90`) while allowing `90/180` duplicates on reworded retries, whereas `task.idempotency_key_for(stable_intent_id)` achieved `0/180` duplicates and `0/90` wrongly blocked changes when the caller supplied a stable intent ID. See [ADR 015](docs/decisions/015-idempotency-key-scope.md).
+
 ## Command-Line Interface (CLI)
 
 ```bash
@@ -125,7 +129,7 @@ Beyond the core DAG engine, the package includes additional modules organized by
 
 | Name | Purpose |
 | --- | --- |
-| `Task`, `Workflow` | Core data models |
+| `Task`, `Workflow` | Core data models (`Task.idempotency_key`, `Task.idempotency_key_for`) |
 | `TaskResult` | Result returned by task runners containing `output` and `error` |
 | `Hooks` | Post-persistence lifecycle event callbacks |
 | `WorkflowBuilder` | Fluent builder for creating and validating workflows |

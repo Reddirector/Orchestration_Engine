@@ -751,3 +751,65 @@ def test_make_subworkflow_runner_accepts_subworkflow_key(tmp_path: Path) -> None
     assert res1.ok and res2.ok
     assert len(seen_keys) == 2
     assert seen_keys[0] != seen_keys[1]
+
+
+def test_idempotency_key_for_intent_scoping_and_stability(tmp_path: Path) -> None:
+    t = Task(
+        task_id="pay",
+        workflow_id="wf-scope",
+        name="Pay",
+        description="d",
+        dependencies=[],
+        state=TaskState.PENDING,
+        retry_policy=RetryPolicy(max_attempts=2, delay_seconds=0.0),
+    )
+    with pytest.raises(ValueError, match="run_id"):
+        t.idempotency_key_for({"order_id": "o-1"})
+
+    t._run_id = "run-scope-1"
+    base_key = t.idempotency_key
+    assert t.idempotency_key_for({"a": 1, "b": 2}) == t.idempotency_key_for({"b": 2, "a": 1})
+    assert t.idempotency_key_for("intent-a") == t.idempotency_key_for("intent-a")
+    assert t.idempotency_key_for("intent-a") != t.idempotency_key_for("intent-b")
+    assert t.idempotency_key_for("intent-a") != base_key
+    assert t.idempotency_key == base_key
+
+    seen: list[tuple[str, str]] = []
+    db_path = tmp_path / "scope_resume.db"
+    conn = get_connection(db_path)
+
+    def runner(task: Task) -> bool:
+        seen.append((task.idempotency_key, task.idempotency_key_for({"b": 2, "a": 1})))
+        return len(seen) >= 2
+
+    wf = Workflow(
+        workflow_id="wf-scope",
+        name="Scope",
+        description="d",
+        tasks=[
+            Task(
+                task_id="pay",
+                workflow_id="wf-scope",
+                name="Pay",
+                description="d",
+                dependencies=[],
+                state=TaskState.PENDING,
+                retry_policy=RetryPolicy(max_attempts=3, delay_seconds=0.0),
+            )
+        ],
+    )
+    run_id = run_workflow(wf, {}, time.time, runner, conn)
+    assert len(seen) == 2
+    assert seen[0] == seen[1]
+
+    conn.execute(
+        "INSERT INTO task_events (workflow_id, task_id, old_state, new_state, timestamp, attempt_count, run_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        ("wf-scope", "pay", "succeeded", "running", time.time(), 2, run_id),
+    )
+    conn.execute("UPDATE runs SET status = 'running' WHERE run_id = ?", (run_id,))
+    conn.commit()
+    status = resume_run(conn, run_id, runner, time.time)
+    assert status == WorkflowStatus.SUCCEEDED
+    assert len(seen) == 3
+    assert seen[0] == seen[2]
+    conn.close()

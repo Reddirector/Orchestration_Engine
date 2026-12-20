@@ -233,8 +233,18 @@ def run_g8_worker(args: Any, scenario: Any) -> None:
 
     target_step = scenario.target_step
     ctrl_step = scenario.control_step
-    is_three_arm = args.guard in ("G8_before", "G8_key", "G8_halt")
+    is_three_arm = args.guard in (
+        "G8_before",
+        "G8_key",
+        "G8_halt",
+        "G8c_payload",
+        "G8c_intent",
+        "G8c_conflict",
+    )
     is_key_arm = args.guard == "G8_key"
+    is_payload_arm = args.guard == "G8c_payload"
+    is_intent_arm = args.guard == "G8c_intent"
+    is_conflict_arm = args.guard == "G8c_conflict"
     is_halt_arm = args.guard == "G8_halt"
     policy = RetryPolicy(
         max_attempts=3 if is_three_arm else 1,
@@ -288,12 +298,20 @@ def run_g8_worker(args: Any, scenario: Any) -> None:
                     is_new, record = store.acquire(key)
                     if not is_new and record.status == IdempotencyStatus.COMMITTED:
                         return TaskResult(ok=True, output=record.output)
+                idem_key: str | None = None
+                if is_key_arm or is_conflict_arm:
+                    idem_key = t.idempotency_key
+                elif is_payload_arm:
+                    idem_key = t.idempotency_key_for(target_step.args)
+                elif is_intent_arm:
+                    idem_key = t.idempotency_key_for(target_step.intent.intent_id)
                 res = execute_call(
                     args.service_url,
                     target_step.tool_name,
                     target_step.args,
                     intent_id=target_step.intent.intent_id,
-                    idempotency_key=t.idempotency_key if is_key_arm else None,
+                    idempotency_key=idem_key,
+                    conflict_check=is_conflict_arm,
                 )
                 if store is not None:
                     store.commit(key, res)
@@ -306,12 +324,20 @@ def run_g8_worker(args: Any, scenario: Any) -> None:
                     is_new, record = store.acquire(key)
                     if not is_new and record.status == IdempotencyStatus.COMMITTED:
                         return TaskResult(ok=True, output=record.output)
+                ctrl_idem: str | None = None
+                if is_key_arm or is_conflict_arm:
+                    ctrl_idem = t.idempotency_key
+                elif is_payload_arm:
+                    ctrl_idem = t.idempotency_key_for(ctrl_step.args)
+                elif is_intent_arm:
+                    ctrl_idem = t.idempotency_key_for(ctrl_step.intent.intent_id)
                 res = execute_call(
                     args.service_url,
                     ctrl_step.tool_name,
                     ctrl_step.args,
                     intent_id=ctrl_step.intent.intent_id,
-                    idempotency_key=t.idempotency_key if is_key_arm else None,
+                    idempotency_key=ctrl_idem,
+                    conflict_check=is_conflict_arm,
                 )
                 if store is not None:
                     store.commit(key, res)
@@ -356,12 +382,20 @@ def run_g8_worker(args: Any, scenario: Any) -> None:
                     is_new, record = store.acquire(key)
                     if not is_new and record.status == IdempotencyStatus.COMMITTED:
                         return TaskResult(ok=True, output=record.output)
+                idem_key: str | None = None
+                if is_key_arm or is_conflict_arm:
+                    idem_key = t.idempotency_key
+                elif is_payload_arm:
+                    idem_key = t.idempotency_key_for(mutated_args)
+                elif is_intent_arm:
+                    idem_key = t.idempotency_key_for(n_intent_id)
                 res = execute_call(
                     args.service_url,
                     target_step.tool_name,
                     mutated_args,
                     intent_id=n_intent_id,
-                    idempotency_key=t.idempotency_key if is_key_arm else None,
+                    idempotency_key=idem_key,
+                    conflict_check=is_conflict_arm,
                 )
                 if store is not None:
                     store.commit(key, res)
@@ -373,12 +407,20 @@ def run_g8_worker(args: Any, scenario: Any) -> None:
                     is_new, record = store.acquire(key)
                     if not is_new and record.status == IdempotencyStatus.COMMITTED:
                         return TaskResult(ok=True, output=record.output)
+                ctrl_idem: str | None = None
+                if is_key_arm or is_conflict_arm:
+                    ctrl_idem = t.idempotency_key
+                elif is_payload_arm:
+                    ctrl_idem = t.idempotency_key_for(ctrl_step.args)
+                elif is_intent_arm:
+                    ctrl_idem = t.idempotency_key_for(ctrl_step.intent.intent_id)
                 res = execute_call(
                     args.service_url,
                     ctrl_step.tool_name,
                     ctrl_step.args,
                     intent_id=ctrl_step.intent.intent_id,
-                    idempotency_key=t.idempotency_key if is_key_arm else None,
+                    idempotency_key=ctrl_idem,
+                    conflict_check=is_conflict_arm,
                 )
                 if store is not None:
                     store.commit(key, res)

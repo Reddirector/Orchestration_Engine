@@ -158,6 +158,7 @@ class EffectLedger:
         action: str,
         payload: dict[str, Any],
         idempotency_key: str | None = None,
+        conflict_check: bool = False,
     ) -> tuple[dict[str, Any], bool]:
         """Atomically check/store idempotency_key cache in the same transaction as effect commit."""
         now = datetime.now(UTC).isoformat()
@@ -167,12 +168,22 @@ class EffectLedger:
             cursor = conn.cursor()
             if idempotency_key:
                 cursor.execute(
-                    "SELECT response_json FROM idempotency_cache WHERE idempotency_key = ?",
+                    """
+                    SELECT ic.response_json, e.payload
+                    FROM idempotency_cache ic
+                    JOIN effects e ON ic.effect_id = e.id
+                    WHERE ic.idempotency_key = ?
+                    """,
                     (idempotency_key,),
                 )
                 row = cursor.fetchone()
                 if row is not None:
                     conn.commit()
+                    if conflict_check and row[1] != payload_str:
+                        return {
+                            "status": "conflict",
+                            "error": "idempotency_key_payload_mismatch",
+                        }, True
                     return json.loads(row[0]), True
 
             cursor.execute(
