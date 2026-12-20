@@ -98,7 +98,7 @@ Drift and changed-action outcomes are counted **only** where `mutated_sent` is t
 3. **`intent_key` (`G8c_intent`)**: Opt-in `task.idempotency_key_for(stable_id)` (caller-supplied semantic `intent_id`).
 4. **`step_key_conflict` (`G8c_conflict`)**: Default `task.idempotency_key` with `MockServicesServer` `X-Conflict-Check: 1` returning HTTP `409 Conflict` when the same key is sent with a different payload.
 
-### Results at `CP-B2` and `CP-C` (Where `worker2` Sent the Mutated Request, `req_w2 > 0`)
+### Results at `CP-B2` and `CP-C` *(Superseded by Section 6 Erratum)*
 
 | Variant | Crash Point | `D0` (`30`) `dup` | `D1–D5` (`180`) `dup` | `D1–D5` (`180`) `loud_conflict` | `N1–N3` (`90`) `false_block` | `N1–N3` `silent_loss` | `N1–N3` `loud_conflict` |
 |---|---|---:|---:|---:|---:|---:|---:|
@@ -125,3 +125,36 @@ This is an inherent trade-off, not a bug in key hashing: **the engine cannot dis
 - A loud `409 Conflict` (`step_key_conflict`) is strictly better than a silent drop when payloads differ (`60/90` loud conflicts on `N1–N2` vs `30/90` silent drops on identical-payload `N3`), at the cost that `90/180` reworded retries (`D1–D5`) also receive `409 Conflict` errors that the caller must handle.
 
 *Note on determinism & limitations:* All outcomes above are deterministic results of the key derivation across seeds `0..9`, not statistical estimates, so no confidence intervals or empirical "rates" are implied. Synthetic programmatic mutations, local SQLite-backed mock server (`MockServicesServer`), single-node execution.
+
+---
+
+## 6. Erratum 2026-12-20 — Separating `CHANGED (N1+N2)` from `N3` (Explicit Repeat)
+
+**What was wrong in Section 5 above:** The earlier table and conclusion grouped `N1–N3` as `90` "changed request" trials, reported `30/90` `false_block` for `payload_key`, and compared `60/90` `loud_conflict` against `30/90` `silent_loss`. That mixed two different scenarios: `N1` and `N2` genuinely change the request payload (`60` trials), whereas `N3` is an explicit deliberate repeat whose request body is identical to the original (`mutated_args == target_step.args`, differing only in `intent_id`; `30` trials).
+
+- **Old vs. New Numbers (at `CP-B2` and `CP-C`):**
+  - `payload_key` on changed requests: old `30/90` (`N1–N3`) → new **`0/60` `silent_loss` on `CHANGED (N1+N2)`** and **`30/30` deduplicated on `N3`**.
+  - `step_key_conflict` on changed requests: old `60/90` `loud_conflict` vs `30/90` `silent_loss` (`N1–N3`) → new **`60/60` `loud_conflict` (`0` `silent_loss`) on `CHANGED (N1+N2)`** and **`30/30` deduplicated on `N3`**.
+
+### Corrected G8c Results at `CP-B2` and `CP-C` (Seeds `0..9`, Deterministic)
+
+| Variant | Crash Point | `D0` (`30`) `dup` | `D1–D5` (`180`) `dedup / dup / loud_409` | `CHANGED = N1+N2` (`60`) `passed / silent_loss / loud_409` | `N3` (`30`) `passed / dedup / loud_409` |
+|---|---|---:|---|---|---|
+| `step_key` | `CP-B2` | 0 | `180 / 0 / 0` | `0 / 60 / 0` | `0 / 30 / 0` |
+| `step_key` | `CP-C` | 0 | `180 / 0 / 0` | `0 / 60 / 0` | `0 / 30 / 0` |
+| `payload_key` | `CP-B2` | 0 | `90 / 90 / 0` | `60 / 0 / 0` | `0 / 30 / 0` |
+| `payload_key` | `CP-C` | 0 | `90 / 90 / 0` | `60 / 0 / 0` | `0 / 30 / 0` |
+| `intent_key` | `CP-B2` | 0 | `180 / 0 / 0` | `60 / 0 / 0` | `30 / 0 / 0` |
+| `intent_key` | `CP-C` | 0 | `180 / 0 / 0` | `60 / 0 / 0` | `30 / 0 / 0` |
+| `step_key_conflict` | `CP-B2` | 0 | `90 / 0 / 90` | `0 / 0 / 60` | `0 / 30 / 0` |
+| `step_key_conflict` | `CP-C` | 0 | `90 / 0 / 90` | `0 / 0 / 60` | `0 / 30 / 0` |
+
+*For `N3` (an explicit deliberate repeat with an identical payload), a user expects the second request to pass through as a second effect (`30/30`); only `intent_key` achieves that because the harness supplies the new `intent_id`.*
+
+### Rewritten Conclusion (Same-Set Comparisons)
+
+- **On `CHANGED` (`N1+N2`, 60 trials where the payload really differs):** `step_key` silently drops all `60/60` (`silent_loss`), `payload_key` passes all `60/60` through, `step_key_conflict` surfaces all `60/60` as loud HTTP `409 Conflict` errors, and `intent_key` passes all `60/60` through **only because the harness supplies the distinct `intent_id`**.
+- **On `D1–D5` (reworded retries, 180 trials):** `step_key` and `intent_key` deduplicate all `180/180` (`0` duplicates), `payload_key` allows `90/180` duplicates when rewording changes the serialized payload, and `step_key_conflict` raises `90/180` loud HTTP `409 Conflict` errors on those changed payloads.
+- **On `N3` (explicit repeat with identical payload, 30 trials):** `step_key`, `payload_key`, and `step_key_conflict` all deduplicate `30/30` (returning the cached `200 OK`), while `intent_key` passes `30/30` through **only because the harness supplies the distinct `intent_id`**.
+- **Caller-intent oracle caveat:** `intent_key` reaches `0` duplicates on `D1–D5` and `0` blocked changes on `CHANGED` and `N3` **only because the harness supplies the correct `intent_id` (an oracle)**; this demonstrates that the disambiguation problem moves to the caller rather than being solved by the engine alone.
+- **Determinism & limitations:** All counts are deterministic outcomes of the key derivation across seeds `0..9`, not statistical estimates (no confidence intervals or real-world drift rates are implied). Synthetic mutations, local SQLite-backed `MockServicesServer`, single-node execution.
