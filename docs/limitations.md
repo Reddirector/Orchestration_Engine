@@ -36,3 +36,11 @@ In the Thread backend (`executor="thread"`):
 
 - The engine provides on-demand execution and resume via Python APIs and the CLI.
 - Recurring cron schedules, backfilling, and web dashboards are out of scope and should be handled by external schedulers (e.g., systemd timers, cron, GitHub Actions).
+
+---
+
+## 5. Retry Safety & `IN_DOUBT` Scope
+
+- `task.idempotency_key` only prevents duplicate side effects if the downstream service honours `Idempotency-Key` headers; if the service deduplicates solely by key without checking payload equivalence, genuinely changed retries at the same step are also blocked (`30/30` in the synthetic G8 benchmark).
+- `on_uncertain="halt"` (`TaskState.IN_DOUBT`) stops execution for human review via `resolve_in_doubt` rather than classifying argument drift automatically.
+- The G8 benchmark uses synthetic mutations and a local SQLite-backed mock server (`MockServicesServer`), not real-world drift rates.

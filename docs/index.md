@@ -1,5 +1,8 @@
 # Orchestration Engine
 
+!!! info "Version 1.0.0"
+    Current release: **v1.0.0** (Python 3.12+, zero runtime dependencies). See [Retry Safety (G8)](retry-safety.md) for crash/timeout side-effect benchmarks and [API Reference](api.md) for all 159 exports.
+
 [![PyPI version](https://img.shields.io/pypi/v/orchestration-engine.svg)](https://pypi.org/project/orchestration-engine/)
 [![Python versions](https://img.shields.io/pypi/pyversions/orchestration-engine.svg)](https://pypi.org/project/orchestration-engine/)
 [![License](https://img.shields.io/badge/license-MIT%20%7C%20Apache--2.0-blue.svg)](https://github.com/Reddirector/Orchestration_Engine/blob/main/LICENSE)
@@ -42,7 +45,8 @@ Multi-step automation pipelines—such as AI agent workflows, ETL transformation
 - **Automatic Retries & Exponential Backoff**: Transient errors are retried according to a configurable `RetryPolicy` using exponential backoff: `delay_seconds * 2**(attempt_count - 1)`.
 - **Per-Task Timeouts**: Asynchronously enforced deadlines abandon stalled threads or terminate spawned child worker processes.
 - **Transitive Cancellation**: When a task fails permanently, all downstream dependents (direct and indirect) are cancelled to a fixpoint, while independent branches continue executing to completion.
-- **Data Flow**: Tasks receive outputs from completed upstream dependencies via `task.inputs`, with automatic JSON serialization and persistence in SQLite Schema v2.
+- **Data Flow**: Tasks receive outputs from completed upstream dependencies via `task.inputs`, with automatic JSON serialization and persistence in SQLite Schema v2 across `resume_run`.
+- **Retry Safety & Uncertainty Handling**: Deterministic `task.idempotency_key` across retries and `resume_run`, plus `on_uncertain="halt"` (`TaskState.IN_DOUBT` + `resolve_in_doubt`) to pause uncertain tasks for human review. See [Retry Safety (G8)](retry-safety.md).
 - **Lifecycle Hooks**: Non-blocking callbacks (`on_task_start`, `on_task_succeeded`, `on_task_failed`, `on_task_retry`, `on_workflow_done`) for monitoring and logging.
 - **Developer Ergonomics**: Fluent `WorkflowBuilder` API, JSON and YAML workflow definitions, and a CLI tool (`orchestration-engine`).
 
