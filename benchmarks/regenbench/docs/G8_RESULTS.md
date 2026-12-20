@@ -82,3 +82,44 @@ Drift and changed-action outcomes are counted **only** where `mutated_sent` is t
 - **Mock server that honours keys**: `MockServicesServer` stores `Idempotency-Key` atomically in SQLite (`record_effect_atomic`) and returns the cached response for any repeated key regardless of payload differences; external services that do not honour `Idempotency-Key` or reject mismatched payloads are not tested here.
 - **Counts, not rates**: All figures are exact per-variant counts over 30 deterministic trials (`3 scenarios × 10 seeds`), not empirical drift rates or percentages over repeats.
 - **`before` arm setup**: Running `G8_before` requires a checkout of commit `1d4d4d1` (via `REGENBENCH_BEFORE_ENGINE_SRC` or a sibling `../engine-1d4d4d1/src` worktree); tests that require `G8_before` skip cleanly when that checkout is absent.
+
+---
+
+## 5. G8c Addendum (2026-12-20) — Idempotency Key Scope Trade-Off
+
+- **Library version:** `orchestration-engine` `1.2.0` (`feat/win-demo-and-g8c`)
+- **Command to reproduce:** `cd benchmarks/regenbench && uv run python scripts/run_g8c.py`
+- **Scope:** 7,200 trials (`4` variants × `6` crash points × `10` drift types × `3` scenarios × `10` seeds `0..9`; `30` trials per variant/crash-point/drift cell).
+
+### Variants Tested
+
+1. **`step_key` (`G8_key`)**: Default `task.idempotency_key` (hashes `run_id` and `task_id`).
+2. **`payload_key` (`G8c_payload`)**: Opt-in `task.idempotency_key_for(args)` (canonical JSON of request payload).
+3. **`intent_key` (`G8c_intent`)**: Opt-in `task.idempotency_key_for(stable_id)` (caller-supplied semantic `intent_id`).
+4. **`step_key_conflict` (`G8c_conflict`)**: Default `task.idempotency_key` with `MockServicesServer` `X-Conflict-Check: 1` returning HTTP `409 Conflict` when the same key is sent with a different payload.
+
+### Results at `CP-B2` and `CP-C` (Where `worker2` Sent the Mutated Request, `req_w2 > 0`)
+
+| Variant | Crash Point | `D0` (`30` trials) `dup` | `D1–D5` (`180` trials) `dup` | `N1–N3` (`90` trials) `false_block` |
+|---|---|---:|---:|---:|
+| `step_key` | `CP-B2` | 0 | 0 | 90 |
+| `step_key` | `CP-C` | 0 | 0 | 90 |
+| `payload_key` | `CP-B2` | 0 | 90 | 30 |
+| `payload_key` | `CP-C` | 0 | 90 | 30 |
+| `intent_key` | `CP-B2` | 0 | 0 | 0 |
+| `intent_key` | `CP-C` | 0 | 0 | 0 |
+| `step_key_conflict` | `CP-B2` | 0 | 0 (`req_w2=270`, 409 conflict) | 90 (`req_w2=150`, 409 conflict) |
+| `step_key_conflict` | `CP-C` | 0 | 0 (`req_w2=270`, 409 conflict) | 90 (`req_w2=150`, 409 conflict) |
+
+*(At `CP-A`, `req_w1=0, dup=0, false_block=0` for all 4 variants. At `CP-B1`, `CP-D`, and `CP-E`, `worker2` never ran `target` (`req_w2=0`), so `D1–D5` and `N1–N3` never reached the server.)*
+
+### Conclusion
+
+This is an inherent trade-off, not a bug in key hashing: **the engine cannot distinguish a reworded retry (`D1–D5`) from a genuinely changed request (`N1–N3`) without caller-supplied intent.**
+
+- A step-level key (`task.idempotency_key`) blocks all duplicates (`0/180` on `D1–D5`) at the cost of blocking changed requests at the same step (`90/90` at `CP-B2` and `CP-C`).
+- A payload-scoped key (`task.idempotency_key_for(payload)`) reduces wrongly blocked changed requests (`30/90` vs `90/90`), but allows duplicates whenever a retry rewords the payload (`90/180` at `CP-B2` and `CP-C`).
+- A caller-supplied semantic intent key (`task.idempotency_key_for(stable_id)`) achieved `0/180` duplicates and `0/90` wrongly blocked changes at `CP-B2`/`CP-C`, when the caller can provide a stable semantic ID.
+- Service-side payload conflict detection (`step_key_conflict`) prevented duplicates (`0/180`) and surfaced payload mismatches as HTTP `409 Conflict` errors instead of silently returning stale cached results.
+
+*Limitations:* Synthetic programmatic mutations, local SQLite-backed mock server (`MockServicesServer`), single-node execution, and exact trial counts—not real-world drift rates.

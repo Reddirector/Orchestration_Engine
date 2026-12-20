@@ -1,4 +1,4 @@
-site_name: Orchestration Engine (v1.1.0)
+site_name: Orchestration Engine (v1.2.0)
 site_description: A fault-tolerant, dependency-aware workflow orchestration engine for Python.
 site_author: Aditya Kumar
 repo_url: https://github.com/Reddirector/Orchestration_Engine
@@ -68,6 +68,7 @@ nav:
       - "ADR 012: JSON Schema": decisions/012-json-schema-and-error-collection.md
       - "ADR 013: YAML Support": decisions/013-optional-yaml-support.md
       - "ADR 014: CLI Architecture": decisions/014-cli-and-structured-logging.md
+      - "ADR 015: Idempotency Key Scope": decisions/015-idempotency-key-scope.md
   - Quality Reports:
       - "Baseline Report": reports/baseline.md
       - "Stage 2 Report": reports/stage-2-report.md

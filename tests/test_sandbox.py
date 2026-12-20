@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import time
 
 import pytest
@@ -43,6 +44,7 @@ def test_sandboxed_run_timeout() -> None:
     assert "exceeded timeout" in str(exc_info.value)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="requires POSIX resource limits")
 def test_sandboxed_decorator() -> None:
     assert _decorated_multiply(6, 7) == 42
 
@@ -63,6 +65,7 @@ def _exploding_task() -> None:
     raise ValueError("exploded inside sandbox")
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="requires POSIX resource limits")
 def test_sandboxed_run_runtime_error() -> None:
     with pytest.raises(RuntimeError) as exc_info:
         sandboxed_run(_exploding_task, timeout_seconds=5.0)
@@ -76,6 +79,7 @@ def test_sandboxed_run_runtime_error() -> None:
     assert "simulated out of memory" in str(oom_info.value)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="requires POSIX resource limits")
 def test_sandbox_helpers_coverage() -> None:
     from unittest.mock import patch
 

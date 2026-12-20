@@ -18,6 +18,7 @@ class TicketsServiceClient:
         intent_id: str,
         idempotency_key: str | None = None,
         timeout: float = 5.0,
+        conflict_check: bool = False,
     ) -> dict[str, Any]:
         url = f"{self.base_url}/tickets/create"
         headers = {
@@ -26,6 +27,8 @@ class TicketsServiceClient:
         }
         if idempotency_key:
             headers["Idempotency-Key"] = idempotency_key
+        if conflict_check:
+            headers["X-Conflict-Check"] = "1"
 
         payload = {
             "customer_id": customer_id,

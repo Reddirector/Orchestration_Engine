@@ -1,6 +1,6 @@
 # API Reference
 
-Complete reference for all public classes, functions, enums, and exceptions exported by `orchestration_engine`. The engine provides **159 frozen public API exports** under strict semantic versioning (`__version__ == "1.1.0"`), implemented with **zero external runtime dependencies** (Python 3.12+ standard library).
+Complete reference for all public classes, functions, enums, and exceptions exported by `orchestration_engine`. The engine provides **159 frozen public API exports** under strict semantic versioning (`__version__ == "1.2.0"`), implemented with **zero external runtime dependencies** (Python 3.12+ standard library).
 
 ---
 
@@ -24,6 +24,7 @@ class Task:
     on_uncertain: Literal["retry", "halt"] = "retry"
 ```
 - `task.idempotency_key -> str`: Read-only deterministic key derived from `(run_id, task_id)`.
+- `task.idempotency_key_for(intent: Any) -> str`: Opt-in deterministic key derived from `task.idempotency_key` and canonical JSON (`sort_keys=True`) of `intent`.
 
 ### `Workflow`
 Dataclass representing a directed acyclic graph of tasks.

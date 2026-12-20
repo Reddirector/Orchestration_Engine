@@ -1,4 +1,5 @@
 import hashlib
+import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -70,6 +71,12 @@ class Task:
         if self._run_id is None:
             raise ValueError("idempotency_key is not available until task has a run_id")
         payload = f"{len(self._run_id)}:{self._run_id}:{self.task_id}"
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+    def idempotency_key_for(self, intent: Any) -> str:
+        """Return a deterministic idempotency key scoped to this task step and ``intent``."""
+        canonical = json.dumps(intent, sort_keys=True, separators=(",", ":"))
+        payload = f"{self.idempotency_key}:{canonical}"
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 

@@ -47,8 +47,9 @@ In the Thread backend (`executor="thread"`):
 
 ---
 
-## 6. Test Coverage & Platform Scope
+## 6. Testing Scope & Platform Boundaries
 
-- All 53 modules in `src/orchestration_engine/` are exercised by `tests/` (`rate_limiter` is tested inside `tests/test_caching_and_limiter.py` rather than a dedicated `test_rate_limiter.py`).
-- `tests/test_sandbox.py` uses POSIX `resource.setrlimit` and targets Linux; on Windows it fails due to `setrlimit` / `multiprocessing` spawn differences.
-- Multi-node HTTP (`CoordinatorServer` / `WorkerAgent` and `ReplicationServer` / `ReplicationClient`) is experimental and tested only on local loopback in `tests/test_distributed.py` and `tests/test_replication.py`.
+- **Single machine, multiple OS processes, loopback only:** All tests and demos run on a single host using local threads, spawned OS processes (`executor="process"`), or `127.0.0.1` loopback HTTP. The engine is **not** tested across physical nodes, real network partitions, or at HPC scale.
+- **Crash scenarios covered vs. not covered:** Multi-process worker/coordinator kill recovery (`Process.kill()` + `resume_run`) is demonstrated in [`examples/crash_recovery_demo.py`](https://github.com/Reddirector/Orchestration_Engine/blob/main/examples/crash_recovery_demo.py) (sample output: [`docs/demos/crash_recovery_output.txt`](demos/crash_recovery_output.txt)) and tested in `tests/test_crash_recovery_demo.py` and `tests/test_crash_resume.py`. Network partitions, coordinator-state split-brain, clock skew, and disk/filesystem corruption are **not** tested.
+- **Module & platform coverage:** All 53 modules in `src/orchestration_engine/` are exercised by `tests/` (`rate_limiter` is tested inside `tests/test_caching_and_limiter.py` rather than a dedicated `test_rate_limiter.py`). Three tests in `tests/test_sandbox.py` require POSIX `resource.setrlimit`/fork semantics and are skipped on Windows (`sys.platform == "win32"`), while running on Linux CI.
+- **Experimental multi-node HTTP:** `CoordinatorServer` / `WorkerAgent` and `ReplicationServer` / `ReplicationClient` are experimental stdlib HTTP modules tested only on local loopback in `tests/test_distributed.py` and `tests/test_replication.py`.

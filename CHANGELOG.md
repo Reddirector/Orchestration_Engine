@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-20
+
+### Added
+- **Opt-In Intent-Scoped Idempotency Key (`Task.idempotency_key_for(intent)`)**: Hashes `task.idempotency_key` with canonical JSON (`sort_keys=True`) of caller-supplied `intent`, leaving `task.idempotency_key` unchanged.
+- **G8c Key-Scope Evaluation (`benchmarks/regenbench/docs/G8_RESULTS.md`, `docs/decisions/015-idempotency-key-scope.md`)**: 7,200-trial synthetic benchmark comparing `step_key`, `payload_key`, `intent_key`, and `step_key_conflict` (`409 Conflict`).
+- **Multi-Process Crash-Recovery Demo (`examples/crash_recovery_demo.py`, `tests/test_crash_recovery_demo.py`, `docs/demos/crash_recovery_output.txt`)**: Demonstrates killing a coordinator process mid-task with `Process.kill()` and recovering via `resume_run` without re-executing succeeded tasks.
+
+### Fixed
+- **Windows Test Compatibility (`tests/test_sandbox.py`)**: Marked the 3 POSIX-only `resource.setrlimit`/fork tests with `@pytest.mark.skipif(sys.platform == "win32", ...)` so Windows runs pass cleanly while Linux CI continues running them.
+- **Documentation & Testing-Scope Sync**: Updated `docs/limitations.md`, `README.md`, `docs/api.md`, `mkdocs.yml`, and `docs/index.md` for `v1.2.0`.
+
 ## [1.1.0] - 2026-12-20
 
 ### Added

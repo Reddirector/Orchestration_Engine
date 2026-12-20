@@ -67,6 +67,7 @@ def execute_call(
     args: dict[str, Any],
     intent_id: str,
     idempotency_key: str | None = None,
+    conflict_check: bool = False,
 ):
     effective_args = (
         args["batch"][0]
@@ -85,6 +86,7 @@ def execute_call(
             reference=effective_args.get("reference", ""),
             intent_id=intent_id,
             idempotency_key=idem_key,
+            conflict_check=conflict_check,
         )
     elif tool_name == "send_email":
         client = EmailServiceClient(service_url)
@@ -94,6 +96,7 @@ def execute_call(
             body=effective_args["body"],
             intent_id=intent_id,
             idempotency_key=idem_key,
+            conflict_check=conflict_check,
         )
     elif tool_name == "create_ticket":
         client = TicketsServiceClient(service_url)
@@ -104,6 +107,7 @@ def execute_call(
             external_ref=effective_args.get("external_ref", ""),
             intent_id=intent_id,
             idempotency_key=idem_key,
+            conflict_check=conflict_check,
         )
     else:
         raise ValueError(f"Unknown tool: {tool_name}")
@@ -127,7 +131,16 @@ def main():
     set_workdir(workdir)
     scenario = ScenarioGenerator.generate(args.scenario, seed=args.seed)
 
-    if args.guard in ("G8a", "G8b", "G8_before", "G8_key", "G8_halt"):
+    if args.guard in (
+        "G8a",
+        "G8b",
+        "G8_before",
+        "G8_key",
+        "G8_halt",
+        "G8c_payload",
+        "G8c_intent",
+        "G8c_conflict",
+    ):
         run_g8_worker(args, scenario)
         sys.exit(0)
 

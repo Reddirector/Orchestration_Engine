@@ -41,6 +41,7 @@ class MockServiceHandler(BaseHTTPRequestHandler):
         self.ledger.record_request(intent_id=intent_id, phase=self.current_phase)
 
         idempotency_key = self.headers.get("Idempotency-Key")
+        conflict_check = self.headers.get("X-Conflict-Check") == "1"
 
         path = self.path
         if path.startswith("/payments/charge"):
@@ -66,7 +67,12 @@ class MockServiceHandler(BaseHTTPRequestHandler):
             action=action,
             payload=data,
             idempotency_key=idempotency_key,
+            conflict_check=conflict_check,
         )
+
+        if resp_payload.get("status") == "conflict":
+            self._send_json(409, resp_payload)
+            return
 
         if not was_cached and self.fault_config.crash_point == "CP-B1":
             try:
