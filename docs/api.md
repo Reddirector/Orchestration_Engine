@@ -1,6 +1,6 @@
 # API Reference
 
-Complete reference for all public classes, functions, enums, and exceptions exported by `orchestration_engine`. The engine provides **116 frozen public API exports** under strict semantic versioning, implemented with **zero external runtime dependencies** (Python 3.10+ standard library).
+Complete reference for all public classes, functions, enums, and exceptions exported by `orchestration_engine`. The engine provides **159 frozen public API exports** under strict semantic versioning (`__version__ == "1.0.0"`), implemented with **zero external runtime dependencies** (Python 3.12+ standard library).
 
 ---
 
@@ -21,7 +21,9 @@ class Task:
     next_retry_at: float | None = None
     last_error: str | None = None
     inputs: dict[str, Any] = field(default_factory=dict)
+    on_uncertain: Literal["retry", "halt"] = "retry"
 ```
+- `task.idempotency_key -> str`: Read-only deterministic key derived from `(run_id, task_id)`.
 
 ### `Workflow`
 Dataclass representing a directed acyclic graph of tasks.
@@ -73,6 +75,7 @@ Enumeration of possible task lifecycle states:
 - `TaskState.RUNNING`: `"running"`
 - `TaskState.SUCCEEDED`: `"succeeded"`
 - `TaskState.RETRY_WAIT`: `"retry_wait"`
+- `TaskState.IN_DOUBT`: `"in_doubt"`
 - `TaskState.FAILED`: `"failed"`
 - `TaskState.CANCELLED`: `"cancelled"`
 
@@ -215,6 +218,7 @@ result = etl_pipeline.run()
 - `get_workflow_history(conn: sqlite3.Connection, workflow_id: str) -> list[tuple[Any, ...]]`: Returns historical events for a workflow.
 - `list_runs(conn: sqlite3.Connection, workflow_id: str | None = None) -> list[tuple[Any, ...]]`: Lists recorded runs.
 - `force_complete_task(conn: sqlite3.Connection, run_id: str, task_id: str, output: Any = None) -> None`: Overrides a failed or stalled task, unblocking downstream dependents with synthetic fallback output.
+- `resolve_in_doubt(conn: sqlite3.Connection, run_id: str, task_id: str, decision: str, *, reason: str | None = None, output: Any = None, timestamp: float | None = None) -> str`: Resolves an `IN_DOUBT` task (`"succeeded"` or `"retry"`) and records the decision in the audit log.
 
 ---
 
@@ -230,6 +234,7 @@ def run_saga(
 ) -> SagaResult:
 ```
 Executes backward compensating transactions in reverse topological order if any step fails.
+- `SagaStatus`: `COMPLETED`, `COMPENSATED`, `COMPENSATION_FAILED`, `HALTED_IN_DOUBT`.
 
 ### Resilient Circuit Breaker
 - `CircuitBreaker(name: str, conn: sqlite3.Connection, failure_threshold: int = 5, recovery_timeout: float = 30.0)`
@@ -392,6 +397,11 @@ Cyclic execution graphs for autonomous agent loops with reflection:
   - `.get(ref: BlobReference | str) -> bytes`: Decompresses and retrieves payload.
   - `.offload_if_large(payload: Any, threshold_bytes: int = 65536) -> Any`: Transparently offloads payloads exceeding threshold.
   - `.resolve_if_blob(payload: Any) -> Any`: Transparently reloads blob reference if present.
+
+### Recurring Scheduler
+- `CronSchedule(expression: str)`: 5-field cron schedule specification.
+- `IntervalSchedule(seconds: float)`: Fixed-interval schedule specification.
+- `WorkflowScheduler(check_interval: float = 1.0, time_source: Callable[[], float] = time.time)`: Background daemon for recurring workflow schedules.
 
 ### Multi-Node Replication & CDC Streaming
 - `CDCRun`, `CDCEvent`, `CDCOutput`, `CDCBatch`: Dataclasses modeling CDC stream batches.
