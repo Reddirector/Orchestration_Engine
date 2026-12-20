@@ -27,7 +27,7 @@
     
     
       
-        <title>Limitations - Orchestration Engine (v1.1.0)</title>
+        <title>Limitations - Orchestration Engine (v1.2.0)</title>
       
     
     
@@ -94,7 +94,7 @@
 
 <header class="md-header md-header--shadow" data-md-component="header">
   <nav class="md-header__inner md-grid" aria-label="Header">
-    <a href=".." title="Orchestration Engine (v1.1.0)" class="md-header__button md-logo" aria-label="Orchestration Engine (v1.1.0)" data-md-component="logo">
+    <a href=".." title="Orchestration Engine (v1.2.0)" class="md-header__button md-logo" aria-label="Orchestration Engine (v1.2.0)" data-md-component="logo">
       
   
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
@@ -108,7 +108,7 @@
       <div class="md-header__ellipsis">
         <div class="md-header__topic">
           <span class="md-ellipsis">
-            Orchestration Engine (v1.1.0)
+            Orchestration Engine (v1.2.0)
           </span>
         </div>
         <div class="md-header__topic" data-md-component="header-topic">
@@ -230,13 +230,13 @@
 
 <nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
   <label class="md-nav__title" for="__drawer">
-    <a href=".." title="Orchestration Engine (v1.1.0)" class="md-nav__button md-logo" aria-label="Orchestration Engine (v1.1.0)" data-md-component="logo">
+    <a href=".." title="Orchestration Engine (v1.2.0)" class="md-nav__button md-logo" aria-label="Orchestration Engine (v1.2.0)" data-md-component="logo">
       
   
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
 
     </a>
-    Orchestration Engine (v1.1.0)
+    Orchestration Engine (v1.2.0)
   </label>
   
     <div class="md-nav__source">
@@ -672,10 +672,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#6-test-coverage-platform-scope" class="md-nav__link">
+  <a href="#6-testing-scope-platform-boundaries" class="md-nav__link">
     <span class="md-ellipsis">
       
-        6. Test Coverage &amp; Platform Scope
+        6. Testing Scope &amp; Platform Boundaries
       
     </span>
   </a>
@@ -1163,6 +1163,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../decisions/015-idempotency-key-scope/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ADR 015: Idempotency Key Scope
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1565,10 +1593,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#6-test-coverage-platform-scope" class="md-nav__link">
+  <a href="#6-testing-scope-platform-boundaries" class="md-nav__link">
     <span class="md-ellipsis">
       
-        6. Test Coverage &amp; Platform Scope
+        6. Testing Scope &amp; Platform Boundaries
       
     </span>
   </a>
@@ -1634,11 +1662,12 @@
 <li>The G8 benchmark uses synthetic mutations and a local SQLite-backed mock server (<code>MockServicesServer</code>), not real-world drift rates.</li>
 </ul>
 <hr />
-<h2 id="6-test-coverage-platform-scope">6. Test Coverage &amp; Platform Scope<a class="headerlink" href="#6-test-coverage-platform-scope" title="Permanent link">&para;</a></h2>
+<h2 id="6-testing-scope-platform-boundaries">6. Testing Scope &amp; Platform Boundaries<a class="headerlink" href="#6-testing-scope-platform-boundaries" title="Permanent link">&para;</a></h2>
 <ul>
-<li>All 53 modules in <code>src/orchestration_engine/</code> are exercised by <code>tests/</code> (<code>rate_limiter</code> is tested inside <code>tests/test_caching_and_limiter.py</code> rather than a dedicated <code>test_rate_limiter.py</code>).</li>
-<li><code>tests/test_sandbox.py</code> uses POSIX <code>resource.setrlimit</code> and targets Linux; on Windows it fails due to <code>setrlimit</code> / <code>multiprocessing</code> spawn differences.</li>
-<li>Multi-node HTTP (<code>CoordinatorServer</code> / <code>WorkerAgent</code> and <code>ReplicationServer</code> / <code>ReplicationClient</code>) is experimental and tested only on local loopback in <code>tests/test_distributed.py</code> and <code>tests/test_replication.py</code>.</li>
+<li><strong>Single machine, multiple OS processes, loopback only:</strong> All tests and demos run on a single host using local threads, spawned OS processes (<code>executor="process"</code>), or <code>127.0.0.1</code> loopback HTTP. The engine is <strong>not</strong> tested across physical nodes, real network partitions, or at HPC scale.</li>
+<li><strong>Crash scenarios covered vs. not covered:</strong> Multi-process worker/coordinator kill recovery (<code>Process.kill()</code> + <code>resume_run</code>) is demonstrated in <a href="https://github.com/Reddirector/Orchestration_Engine/blob/main/examples/crash_recovery_demo.py"><code>examples/crash_recovery_demo.py</code></a> (sample output: <a href="../demos/crash_recovery_output.txt"><code>docs/demos/crash_recovery_output.txt</code></a>) and tested in <code>tests/test_crash_recovery_demo.py</code> and <code>tests/test_crash_resume.py</code>. Network partitions, coordinator-state split-brain, clock skew, and disk/filesystem corruption are <strong>not</strong> tested.</li>
+<li><strong>Module &amp; platform coverage:</strong> All 53 modules in <code>src/orchestration_engine/</code> are exercised by <code>tests/</code> (<code>rate_limiter</code> is tested inside <code>tests/test_caching_and_limiter.py</code> rather than a dedicated <code>test_rate_limiter.py</code>). Three tests in <code>tests/test_sandbox.py</code> require POSIX <code>resource.setrlimit</code>/fork semantics and are skipped on Windows (<code>sys.platform == "win32"</code>), while running on Linux CI.</li>
+<li><strong>Experimental multi-node HTTP:</strong> <code>CoordinatorServer</code> / <code>WorkerAgent</code> and <code>ReplicationServer</code> / <code>ReplicationClient</code> are experimental stdlib HTTP modules tested only on local loopback in <code>tests/test_distributed.py</code> and <code>tests/test_replication.py</code>.</li>
 </ul>
 
 

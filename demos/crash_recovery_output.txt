@@ -1,0 +1,9 @@
+﻿Run ID: demo-4187e490
+Killed coordinator PID=7788 while transform worker PID=2336 was running
+Final Run Status: succeeded
+
+| Task | Before Kill | After Resume | Executions |
+|---|---|---|---:|
+| extract | succeeded | succeeded | 1 |
+| transform | running | succeeded | 2 |
+| load | pending | succeeded | 1 |

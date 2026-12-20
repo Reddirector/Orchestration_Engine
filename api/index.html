@@ -27,7 +27,7 @@
     
     
       
-        <title>API Reference - Orchestration Engine (v1.1.0)</title>
+        <title>API Reference - Orchestration Engine (v1.2.0)</title>
       
     
     
@@ -94,7 +94,7 @@
 
 <header class="md-header md-header--shadow" data-md-component="header">
   <nav class="md-header__inner md-grid" aria-label="Header">
-    <a href=".." title="Orchestration Engine (v1.1.0)" class="md-header__button md-logo" aria-label="Orchestration Engine (v1.1.0)" data-md-component="logo">
+    <a href=".." title="Orchestration Engine (v1.2.0)" class="md-header__button md-logo" aria-label="Orchestration Engine (v1.2.0)" data-md-component="logo">
       
   
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
@@ -108,7 +108,7 @@
       <div class="md-header__ellipsis">
         <div class="md-header__topic">
           <span class="md-ellipsis">
-            Orchestration Engine (v1.1.0)
+            Orchestration Engine (v1.2.0)
           </span>
         </div>
         <div class="md-header__topic" data-md-component="header-topic">
@@ -230,13 +230,13 @@
 
 <nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
   <label class="md-nav__title" for="__drawer">
-    <a href=".." title="Orchestration Engine (v1.1.0)" class="md-nav__button md-logo" aria-label="Orchestration Engine (v1.1.0)" data-md-component="logo">
+    <a href=".." title="Orchestration Engine (v1.2.0)" class="md-nav__button md-logo" aria-label="Orchestration Engine (v1.2.0)" data-md-component="logo">
       
   
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
 
     </a>
-    Orchestration Engine (v1.1.0)
+    Orchestration Engine (v1.2.0)
   </label>
   
     <div class="md-nav__source">
@@ -1788,6 +1788,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../decisions/015-idempotency-key-scope/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ADR 015: Idempotency Key Scope
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -2846,7 +2874,7 @@
 
 
 <h1 id="api-reference">API Reference<a class="headerlink" href="#api-reference" title="Permanent link">&para;</a></h1>
-<p>Complete reference for all public classes, functions, enums, and exceptions exported by <code>orchestration_engine</code>. The engine provides <strong>159 frozen public API exports</strong> under strict semantic versioning (<code>__version__ == "1.1.0"</code>), implemented with <strong>zero external runtime dependencies</strong> (Python 3.12+ standard library).</p>
+<p>Complete reference for all public classes, functions, enums, and exceptions exported by <code>orchestration_engine</code>. The engine provides <strong>159 frozen public API exports</strong> under strict semantic versioning (<code>__version__ == "1.2.0"</code>), implemented with <strong>zero external runtime dependencies</strong> (Python 3.12+ standard library).</p>
 <hr />
 <h2 id="1-models-data-structures">1. Models &amp; Data Structures<a class="headerlink" href="#1-models-data-structures" title="Permanent link">&para;</a></h2>
 <h3 id="task"><code>Task</code><a class="headerlink" href="#task" title="Permanent link">&para;</a></h3>
@@ -2865,7 +2893,8 @@
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">inputs</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">)</span>
 <a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">on_uncertain</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">"retry"</span><span class="p">,</span> <span class="s2">"halt"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"retry"</span>
 </code></pre></div>
-- <code>task.idempotency_key -&gt; str</code>: Read-only deterministic key derived from <code>(run_id, task_id)</code>.</p>
+- <code>task.idempotency_key -&gt; str</code>: Read-only deterministic key derived from <code>(run_id, task_id)</code>.
+- <code>task.idempotency_key_for(intent: Any) -&gt; str</code>: Opt-in deterministic key derived from <code>task.idempotency_key</code> and canonical JSON (<code>sort_keys=True</code>) of <code>intent</code>.</p>
 <h3 id="workflow"><code>Workflow</code><a class="headerlink" href="#workflow" title="Permanent link">&para;</a></h3>
 <p>Dataclass representing a directed acyclic graph of tasks.
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nd">@dataclass</span>
