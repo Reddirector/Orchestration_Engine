@@ -27,7 +27,7 @@
     
     
       
-        <title>Use Cases - Orchestration Engine (v1.0.0)</title>
+        <title>Use Cases - Orchestration Engine (v1.1.0)</title>
       
     
     
@@ -94,7 +94,7 @@
 
 <header class="md-header md-header--shadow" data-md-component="header">
   <nav class="md-header__inner md-grid" aria-label="Header">
-    <a href=".." title="Orchestration Engine (v1.0.0)" class="md-header__button md-logo" aria-label="Orchestration Engine (v1.0.0)" data-md-component="logo">
+    <a href=".." title="Orchestration Engine (v1.1.0)" class="md-header__button md-logo" aria-label="Orchestration Engine (v1.1.0)" data-md-component="logo">
       
   
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
@@ -108,7 +108,7 @@
       <div class="md-header__ellipsis">
         <div class="md-header__topic">
           <span class="md-ellipsis">
-            Orchestration Engine (v1.0.0)
+            Orchestration Engine (v1.1.0)
           </span>
         </div>
         <div class="md-header__topic" data-md-component="header-topic">
@@ -230,13 +230,13 @@
 
 <nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
   <label class="md-nav__title" for="__drawer">
-    <a href=".." title="Orchestration Engine (v1.0.0)" class="md-nav__button md-logo" aria-label="Orchestration Engine (v1.0.0)" data-md-component="logo">
+    <a href=".." title="Orchestration Engine (v1.1.0)" class="md-nav__button md-logo" aria-label="Orchestration Engine (v1.1.0)" data-md-component="logo">
       
   
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
 
     </a>
-    Orchestration Engine (v1.0.0)
+    Orchestration Engine (v1.1.0)
   </label>
   
     <div class="md-nav__source">
@@ -541,15 +541,15 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#6-distributed-sagas-compensating-e-commerce-transactions" class="md-nav__link">
+  <a href="#6-sqlite-backed-sagas-compensating-e-commerce-transactions" class="md-nav__link">
     <span class="md-ellipsis">
       
-        6. Distributed Sagas &amp; Compensating E-Commerce Transactions
+        6. SQLite-Backed Sagas &amp; Compensating E-Commerce Transactions
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="6. Distributed Sagas &amp; Compensating E-Commerce Transactions">
+    <nav class="md-nav" aria-label="6. SQLite-Backed Sagas &amp; Compensating E-Commerce Transactions">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -1780,15 +1780,15 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#6-distributed-sagas-compensating-e-commerce-transactions" class="md-nav__link">
+  <a href="#6-sqlite-backed-sagas-compensating-e-commerce-transactions" class="md-nav__link">
     <span class="md-ellipsis">
       
-        6. Distributed Sagas &amp; Compensating E-Commerce Transactions
+        6. SQLite-Backed Sagas &amp; Compensating E-Commerce Transactions
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="6. Distributed Sagas &amp; Compensating E-Commerce Transactions">
+    <nav class="md-nav" aria-label="6. SQLite-Backed Sagas &amp; Compensating E-Commerce Transactions">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -1857,7 +1857,7 @@
 
 <h1 id="real-world-use-cases">Real-World Use Cases<a class="headerlink" href="#real-world-use-cases" title="Permanent link">&para;</a></h1>
 <p>The <strong>Orchestration Engine</strong> is designed to provide zero-dependency, fault-tolerant execution for workflows where steps depend on each other, fail transiently, and require an auditable history.</p>
-<p>Below are core production architectures implemented using the engine.</p>
+<p>Below are architecture examples implemented using the engine.</p>
 <hr />
 <h2 id="1-multi-step-ai-agent-pipelines">1. Multi-Step AI Agent Pipelines<a class="headerlink" href="#1-multi-step-ai-agent-pipelines" title="Permanent link">&para;</a></h2>
 <p><strong>Example Implementation:</strong> <a href="https://github.com/Reddirector/Orchestration_Engine/blob/main/examples/agent_pipeline.py"><code>examples/agent_pipeline.py</code></a></p>
@@ -1945,9 +1945,9 @@
 <li><strong>Strict Guardrail Bounds:</strong> <code>max_iterations</code> prevents runaway infinite loops when agents encounter unsolvable constraints.</li>
 </ul>
 <hr />
-<h2 id="6-distributed-sagas-compensating-e-commerce-transactions">6. Distributed Sagas &amp; Compensating E-Commerce Transactions<a class="headerlink" href="#6-distributed-sagas-compensating-e-commerce-transactions" title="Permanent link">&para;</a></h2>
+<h2 id="6-sqlite-backed-sagas-compensating-e-commerce-transactions">6. SQLite-Backed Sagas &amp; Compensating E-Commerce Transactions<a class="headerlink" href="#6-sqlite-backed-sagas-compensating-e-commerce-transactions" title="Permanent link">&para;</a></h2>
 <p><strong>Example Implementation:</strong> <a href="https://github.com/Reddirector/Orchestration_Engine/blob/main/examples/event_driven_idempotency.py"><code>examples/event_driven_idempotency.py</code></a></p>
-<p>Multi-service financial transactions—such as inventory reservation, payment charging, and cloud license provisioning—cannot rely on traditional distributed 2-phase commit (2PC). Sagas guarantee eventual consistency by executing backward compensating actions if any downstream step fails.</p>
+<p>Multi-step financial workflows—such as inventory reservation, payment charging, and cloud license provisioning—cannot rely on a single database transaction. Sagas provide backward compensating actions if any downstream step fails.</p>
 <pre class="mermaid"><code>flowchart TD
     reserve["1. Reserve Stock&lt;br/&gt;(Compensator: Release)"] --&gt; charge["2. Charge Card&lt;br/&gt;(Compensator: Refund)"]
     charge --&gt; provision["3. Cloud Provision&lt;br/&gt;(503 Outage)"]
@@ -1956,7 +1956,7 @@
 <h3 id="key-engineering-patterns_5">Key Engineering Patterns<a class="headerlink" href="#key-engineering-patterns_5" title="Permanent link">&para;</a></h3>
 <ul>
 <li><strong>Backward Rollback Ordering:</strong> When a failure occurs, registered compensating transactions execute in reverse topological order (<code>run_saga</code>).</li>
-<li><strong>Distributed Idempotency Keys:</strong> <code>IdempotencyStore</code> guarantees that retry attempts never duplicate credit card charges or double-book stock.</li>
+<li><strong>Idempotency Keys with Deduplication:</strong> <code>IdempotencyStore</code> provides SQLite-backed idempotency keys with deduplication (at-least-once delivery with dedup) across retries.</li>
 <li><strong>Run-Scoped Blackboard:</strong> <code>WorkflowBlackboard</code> provides atomic Compare-And-Swap (CAS) and increment counters for cross-task state sharing.</li>
 <li><strong>Business SLA Deadlines:</strong> <code>SLAMonitor</code> tracks fulfillment deadlines, triggering alerts at 75% elapsed time and escalation upon breach.</li>
 </ul>

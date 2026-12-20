@@ -27,7 +27,7 @@
     
     
       
-        <title>CLI Reference - Orchestration Engine (v1.0.0)</title>
+        <title>CLI Reference - Orchestration Engine (v1.1.0)</title>
       
     
     
@@ -94,7 +94,7 @@
 
 <header class="md-header md-header--shadow" data-md-component="header">
   <nav class="md-header__inner md-grid" aria-label="Header">
-    <a href=".." title="Orchestration Engine (v1.0.0)" class="md-header__button md-logo" aria-label="Orchestration Engine (v1.0.0)" data-md-component="logo">
+    <a href=".." title="Orchestration Engine (v1.1.0)" class="md-header__button md-logo" aria-label="Orchestration Engine (v1.1.0)" data-md-component="logo">
       
   
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
@@ -108,7 +108,7 @@
       <div class="md-header__ellipsis">
         <div class="md-header__topic">
           <span class="md-ellipsis">
-            Orchestration Engine (v1.0.0)
+            Orchestration Engine (v1.1.0)
           </span>
         </div>
         <div class="md-header__topic" data-md-component="header-topic">
@@ -230,13 +230,13 @@
 
 <nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
   <label class="md-nav__title" for="__drawer">
-    <a href=".." title="Orchestration Engine (v1.0.0)" class="md-nav__button md-logo" aria-label="Orchestration Engine (v1.0.0)" data-md-component="logo">
+    <a href=".." title="Orchestration Engine (v1.1.0)" class="md-nav__button md-logo" aria-label="Orchestration Engine (v1.1.0)" data-md-component="logo">
       
   
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
 
     </a>
-    Orchestration Engine (v1.0.0)
+    Orchestration Engine (v1.1.0)
   </label>
   
     <div class="md-nav__source">
@@ -2143,7 +2143,7 @@ Specifying <code>--runner</code> dynamically imports Python code via <code>impor
 </ul>
 <hr />
 <h3 id="11-coordinator">11. <code>coordinator</code><a class="headerlink" href="#11-coordinator" title="Permanent link">&para;</a></h3>
-<p>Launches the zero-dependency distributed HTTP coordinator server. Orchestrates remote task polling, heartbeats, and run completion reporting across multiple worker agents over HTTP.</p>
+<p>Launches the multi-node HTTP coordinator server (experimental, stdlib HTTP). Orchestrates remote task polling, heartbeats, and run completion reporting across worker agents over HTTP.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>orchestration-engine<span class="w"> </span>coordinator<span class="w"> </span><span class="o">[</span>--host<span class="w"> </span>&lt;host&gt;<span class="o">]</span><span class="w"> </span><span class="o">[</span>--port<span class="w"> </span>&lt;port&gt;<span class="o">]</span><span class="w"> </span><span class="o">[</span>--db<span class="w"> </span>&lt;path&gt;<span class="o">]</span>
 </code></pre></div>
 <ul>
@@ -2153,7 +2153,7 @@ Specifying <code>--runner</code> dynamically imports Python code via <code>impor
 </ul>
 <hr />
 <h3 id="12-worker">12. <code>worker</code><a class="headerlink" href="#12-worker" title="Permanent link">&para;</a></h3>
-<p>Launches an autonomous distributed worker daemon that connects to a remote coordinator over HTTP, polls available tasks, executes them, and streams back heartbeat status and completion payloads.</p>
+<p>Launches an experimental multi-node worker daemon that connects to a remote coordinator over stdlib HTTP, polls available tasks, executes them, and streams back heartbeat status and completion payloads.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a>orchestration-engine<span class="w"> </span>worker<span class="w"> </span>--coordinator<span class="w"> </span>&lt;coordinator_url&gt;
 </code></pre></div>
 <ul>
