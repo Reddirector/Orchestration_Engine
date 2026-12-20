@@ -100,26 +100,28 @@ Drift and changed-action outcomes are counted **only** where `mutated_sent` is t
 
 ### Results at `CP-B2` and `CP-C` (Where `worker2` Sent the Mutated Request, `req_w2 > 0`)
 
-| Variant | Crash Point | `D0` (`30` trials) `dup` | `D1–D5` (`180` trials) `dup` | `N1–N3` (`90` trials) `false_block` |
-|---|---|---:|---:|---:|
-| `step_key` | `CP-B2` | 0 | 0 | 90 |
-| `step_key` | `CP-C` | 0 | 0 | 90 |
-| `payload_key` | `CP-B2` | 0 | 90 | 30 |
-| `payload_key` | `CP-C` | 0 | 90 | 30 |
-| `intent_key` | `CP-B2` | 0 | 0 | 0 |
-| `intent_key` | `CP-C` | 0 | 0 | 0 |
-| `step_key_conflict` | `CP-B2` | 0 | 0 (`req_w2=270`, 409 conflict) | 90 (`req_w2=150`, 409 conflict) |
-| `step_key_conflict` | `CP-C` | 0 | 0 (`req_w2=270`, 409 conflict) | 90 (`req_w2=150`, 409 conflict) |
+| Variant | Crash Point | `D0` (`30`) `dup` | `D1–D5` (`180`) `dup` | `D1–D5` (`180`) `loud_conflict` | `N1–N3` (`90`) `false_block` | `N1–N3` `silent_loss` | `N1–N3` `loud_conflict` |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `step_key` | `CP-B2` | 0 | 0 | 0 | 90 | 90 | 0 |
+| `step_key` | `CP-C` | 0 | 0 | 0 | 90 | 90 | 0 |
+| `payload_key` | `CP-B2` | 0 | 90 | 0 | 30 | 30 | 0 |
+| `payload_key` | `CP-C` | 0 | 90 | 0 | 30 | 30 | 0 |
+| `intent_key` | `CP-B2` | 0 | 0 | 0 | 0 | 0 | 0 |
+| `intent_key` | `CP-C` | 0 | 0 | 0 | 0 | 0 | 0 |
+| `step_key_conflict` | `CP-B2` | 0 | 0 | 90 | 90 | 30 | 60 |
+| `step_key_conflict` | `CP-C` | 0 | 0 | 90 | 90 | 30 | 60 |
 
 *(At `CP-A`, `req_w1=0, dup=0, false_block=0` for all 4 variants. At `CP-B1`, `CP-D`, and `CP-E`, `worker2` never ran `target` (`req_w2=0`), so `D1–D5` and `N1–N3` never reached the server.)*
+
+**Why `payload_key` had `30/90` `false_block` on `N1–N3`:** In `N1` (changed business field: `amount`/`to`/`customer_id`) and `N2` (changed `order_id`/`to`/`customer_id`), the mutation is inside the keyed payload, so `payload_key` produced `0/30` false blocks on `N1` and `0/30` on `N2`. In `N3` (ambiguous explicit repeat with an identical request body), the change lives outside the keyed payload (a new `intent_id`), so both requests hashed to the same key and `MockServicesServer` returned the cached response (`30/30` `silent_loss`).
 
 ### Conclusion
 
 This is an inherent trade-off, not a bug in key hashing: **the engine cannot distinguish a reworded retry (`D1–D5`) from a genuinely changed request (`N1–N3`) without caller-supplied intent.**
 
-- A step-level key (`task.idempotency_key`) blocks all duplicates (`0/180` on `D1–D5`) at the cost of blocking changed requests at the same step (`90/90` at `CP-B2` and `CP-C`).
-- A payload-scoped key (`task.idempotency_key_for(payload)`) reduces wrongly blocked changed requests (`30/90` vs `90/90`), but allows duplicates whenever a retry rewords the payload (`90/180` at `CP-B2` and `CP-C`).
+- A step-level key (`task.idempotency_key`) blocks all duplicates (`0/180` on `D1–D5`) at the cost of silently dropping changed requests at the same step (`90/90` `silent_loss` at `CP-B2` and `CP-C`).
+- A payload-scoped key (`task.idempotency_key_for(payload)`) reduces wrongly blocked changed requests (`30/90` `silent_loss`, all from `N3`), but allows duplicates whenever a retry rewords the payload (`90/180` at `CP-B2` and `CP-C`).
 - A caller-supplied semantic intent key (`task.idempotency_key_for(stable_id)`) achieved `0/180` duplicates and `0/90` wrongly blocked changes at `CP-B2`/`CP-C`, when the caller can provide a stable semantic ID.
-- Service-side payload conflict detection (`step_key_conflict`) prevented duplicates (`0/180`) and surfaced payload mismatches as HTTP `409 Conflict` errors instead of silently returning stale cached results.
+- A loud `409 Conflict` (`step_key_conflict`) is strictly better than a silent drop when payloads differ (`60/90` loud conflicts on `N1–N2` vs `30/90` silent drops on identical-payload `N3`), at the cost that `90/180` reworded retries (`D1–D5`) also receive `409 Conflict` errors that the caller must handle.
 
-*Limitations:* Synthetic programmatic mutations, local SQLite-backed mock server (`MockServicesServer`), single-node execution, and exact trial counts—not real-world drift rates.
+*Note on determinism & limitations:* All outcomes above are deterministic results of the key derivation across seeds `0..9`, not statistical estimates, so no confidence intervals or empirical "rates" are implied. Synthetic programmatic mutations, local SQLite-backed mock server (`MockServicesServer`), single-node execution.
