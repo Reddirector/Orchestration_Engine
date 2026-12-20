@@ -1139,10 +1139,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#options-considered" class="md-nav__link">
+  <a href="#options-considered-at-cp-b2-cp-c-deterministic-across-seeds-09" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Options Considered
+        Options Considered (at CP-B2 &amp; CP-C, Deterministic Across Seeds 0..9)
       
     </span>
   </a>
@@ -1538,10 +1538,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#options-considered" class="md-nav__link">
+  <a href="#options-considered-at-cp-b2-cp-c-deterministic-across-seeds-09" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Options Considered
+        Options Considered (at CP-B2 &amp; CP-C, Deterministic Across Seeds 0..9)
       
     </span>
   </a>
@@ -1583,48 +1583,53 @@
 <h2 id="status">Status<a class="headerlink" href="#status" title="Permanent link">&para;</a></h2>
 <p>Accepted (v1.2.0)</p>
 <h2 id="context">Context<a class="headerlink" href="#context" title="Permanent link">&para;</a></h2>
-<p><code>task.idempotency_key</code> hashes <code>(run_id, task_id)</code> so a task step emits the same key across retries and <code>resume_run</code>. In the G8 benchmark (<code>benchmarks/regenbench/docs/G8_RESULTS.md</code>), forwarding <code>task.idempotency_key</code> prevented duplicate side effects on identical and reworded retries (<code>0/180</code> duplicates on <code>D1–D5</code> at <code>CP-B2</code> and <code>CP-C</code>), but also caused the mock server to block genuinely changed requests at the same step (<code>90/90</code> false blocks on <code>N1–N3</code> at <code>CP-B2</code> and <code>CP-C</code>).</p>
-<h2 id="options-considered">Options Considered<a class="headerlink" href="#options-considered" title="Permanent link">&para;</a></h2>
+<p><code>task.idempotency_key</code> hashes <code>(run_id, task_id)</code> so a task step emits the same key across retries and <code>resume_run</code>. In the G8 benchmark (<code>benchmarks/regenbench/docs/G8_RESULTS.md</code>), forwarding <code>task.idempotency_key</code> prevented duplicate side effects on identical and reworded retries (<code>0/180</code> duplicates on <code>D1–D5</code> at <code>CP-B2</code> and <code>CP-C</code>), but also caused the mock server to silently drop genuinely changed payloads (<code>60/60</code> <code>silent_loss</code> on <code>CHANGED = N1+N2</code>) and explicit identical-payload repeats (<code>30/30</code> on <code>N3</code>).</p>
+<h2 id="options-considered-at-cp-b2-cp-c-deterministic-across-seeds-09">Options Considered (at <code>CP-B2</code> &amp; <code>CP-C</code>, Deterministic Across Seeds <code>0..9</code>)<a class="headerlink" href="#options-considered-at-cp-b2-cp-c-deterministic-across-seeds-09" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
 <tr>
 <th>Option</th>
-<th>Reworded Retry (<code>D1–D5</code>)</th>
-<th>Changed Request (<code>N1–N3</code>)</th>
-<th>Compatibility</th>
+<th><code>D1–D5</code> (<code>180</code>) Reworded Retry</th>
+<th><code>CHANGED = N1+N2</code> (<code>60</code>) Changed Payload</th>
+<th><code>N3</code> (<code>30</code>) Explicit Repeat</th>
+<th>Notes</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><strong>A. Step-level key only</strong> (<code>task.idempotency_key</code>)</td>
-<td><code>0/180</code> dup</td>
-<td><code>90/90</code> blocked</td>
-<td>Existing behavior</td>
+<td><strong>A. Step-level key</strong> (<code>task.idempotency_key</code>)</td>
+<td><code>180</code> dedup, <code>0</code> dup</td>
+<td><code>0</code> passed, <code>60</code> <code>silent_loss</code></td>
+<td><code>0</code> passed, <code>30</code> dedup</td>
+<td>Default behavior</td>
 </tr>
 <tr>
 <td><strong>B. Payload-scoped key</strong> (<code>idempotency_key_for(payload)</code>)</td>
-<td><code>90/180</code> dup</td>
-<td><code>30/90</code> blocked</td>
+<td><code>90</code> dedup, <code>90</code> dup</td>
+<td><code>60</code> passed, <code>0</code> <code>silent_loss</code></td>
+<td><code>0</code> passed, <code>30</code> dedup</td>
 <td>Opt-in per call</td>
 </tr>
 <tr>
 <td><strong>C. Semantic-intent key</strong> (<code>idempotency_key_for(stable_id)</code>)</td>
-<td><code>0/180</code> dup</td>
-<td><code>0/90</code> blocked</td>
-<td>Opt-in; requires caller intent ID</td>
+<td><code>180</code> dedup, <code>0</code> dup</td>
+<td><code>60</code> passed, <code>0</code> <code>silent_loss</code></td>
+<td><code>30</code> passed, <code>0</code> dedup</td>
+<td>Requires caller intent oracle</td>
 </tr>
 <tr>
 <td><strong>D. Step key + server <code>409</code> check</strong></td>
-<td><code>0/180</code> dup (<code>409</code> on mismatch)</td>
-<td><code>90/90</code> blocked (<code>409</code> loud error)</td>
+<td><code>90</code> dedup, <code>90</code> <code>loud_409</code></td>
+<td><code>0</code> passed, <code>60</code> <code>loud_409</code></td>
+<td><code>0</code> passed, <code>30</code> dedup</td>
 <td>Depends on downstream server</td>
 </tr>
 </tbody>
 </table>
-<p><em>(Counts from <code>benchmarks/regenbench/docs/G8_RESULTS.md</code> Section 5 at <code>CP-B2</code> and <code>CP-C</code>; synthetic mock-server benchmark, not real-world drift rates.)</em></p>
+<p><em>(Counts from <code>benchmarks/regenbench/docs/G8_RESULTS.md</code> Section 6 Erratum; synthetic mock-server benchmark, not real-world drift rates.)</em></p>
 <h2 id="decision">Decision<a class="headerlink" href="#decision" title="Permanent link">&para;</a></h2>
 <p>Keep <code>task.idempotency_key</code> <strong>byte-for-byte unchanged</strong> as the default step-level key, and add an opt-in helper <code>Task.idempotency_key_for(intent: Any) -&gt; str</code> that hashes <code>self.idempotency_key</code> with canonical JSON (<code>sort_keys=True</code>, compact separators) of <code>intent</code>.</p>
-<p>The engine cannot distinguish a reworded retry from a genuinely changed request on its own; callers can now choose strict payload scoping (<code>task.idempotency_key_for(payload)</code>), semantic intent scoping (<code>task.idempotency_key_for(stable_id)</code>), or the default step-level key (<code>task.idempotency_key</code>).</p>
+<p>The engine cannot distinguish a reworded retry from a genuinely changed request on its own; <code>intent_key</code> achieves <code>0</code> duplicates and <code>0</code> blocked changes in G8c only because the harness supplies the correct <code>intent_id</code> (an oracle), moving the disambiguation responsibility to the caller.</p>
 
 
 

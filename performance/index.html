@@ -606,6 +606,34 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#4-environment-comparison-single-source-of-truth" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Environment Comparison (Single Source of Truth)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. Environment Comparison (Single Source of Truth)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#hypotheses-untested" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hypotheses (Untested)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1559,6 +1587,34 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#4-environment-comparison-single-source-of-truth" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Environment Comparison (Single Source of Truth)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. Environment Comparison (Single Source of Truth)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#hypotheses-untested" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hypotheses (Untested)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1694,7 +1750,52 @@ Benchmarks measure engine overhead and durability performance. They are not run 
 </tr>
 </tbody>
 </table>
-<p><strong>Analysis</strong>: The engine exhibits near-linear speedup as <code>max_concurrency</code> scales from 1 to 8 workers, demonstrating near-zero lock contention in the coordinator dispatch loop.</p>
+<p><strong>Analysis</strong>: The engine exhibits near-linear speedup as <code>max_concurrency</code> scales from 1 to 8 workers on I/O-sleep tasks (overlap of sleeping tasks, not compute scaling).</p>
+<hr />
+<h2 id="4-environment-comparison-single-source-of-truth">4. Environment Comparison (Single Source of Truth)<a class="headerlink" href="#4-environment-comparison-single-source-of-truth" title="Permanent link">&para;</a></h2>
+<p>The two environments below were measured on <strong>different machines</strong> and are <strong>not directly comparable</strong>. Neither WSL nor a running Docker daemon was available on the Windows host for a same-hardware virtualized Linux comparison.</p>
+<table>
+<thead>
+<tr>
+<th>OS / Filesystem</th>
+<th>CPU</th>
+<th style="text-align: right;">Logical Cores</th>
+<th>Python</th>
+<th>Scheduling (<code>500</code> no-op tasks)</th>
+<th>SQLite WAL Writes (<code>1,000</code> writes)</th>
+<th>Concurrency Speedup (<code>16</code> × <code>50ms</code> I/O-sleep)</th>
+<th>Workload Type &amp; Script</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Linux 7.0.0-38-generic (x86_64)</code> / <code>ext4</code> SSD</td>
+<td>Unknown model (<code>x86_64</code>)</td>
+<td style="text-align: right;">24</td>
+<td><code>3.12.13</code></td>
+<td><code>627.23 µs/task</code> (<code>1,594.3 tasks/s</code>)</td>
+<td><code>44,730.5 writes/s</code> (<code>22.36 µs/write</code>)</td>
+<td><code>7.86x</code> (<code>98.2%</code> eff, 8 workers)</td>
+<td>Synthetic: <code>python -m benchmarks.run_all</code> (single run)</td>
+</tr>
+<tr>
+<td><code>Windows 11 (10.0.26300-SP0)</code> / <code>NTFS</code> Fixed</td>
+<td><code>13th Gen Intel(R) Core(TM) i7-13700HX</code></td>
+<td style="text-align: right;">24 (16 cores)</td>
+<td><code>3.12.16</code></td>
+<td><code>322.55 µs/task</code> (<code>3,100.3 tasks/s</code>)</td>
+<td><code>23,367 writes/s</code> (<code>42.79 µs/write</code>)</td>
+<td><code>7.64x</code> (<code>95.5%</code> eff, 8 workers)</td>
+<td>Synthetic (3x median): <code>benchmarks/scheduling_overhead.py</code>, <code>benchmarks/event_log_throughput.py</code>, <code>benchmarks/concurrency_scaling.py</code></td>
+</tr>
+</tbody>
+</table>
+<p><em>Note:</em> The <code>7.86x</code> and <code>7.64x</code> concurrency figures measure <strong>overlap of <code>time.sleep(0.05)</code> I/O-sleep tasks</strong>, not CPU-bound compute scaling.</p>
+<h3 id="hypotheses-untested">Hypotheses (Untested)<a class="headerlink" href="#hypotheses-untested" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Write throughput difference (<code>44,730.5/s</code> on Linux <code>ext4</code> vs <code>23,367/s</code> on Windows <code>NTFS</code>):</strong> <em>Untested</em> — likely driven by OS filesystem metadata overhead and <code>fsync</code> / WAL flush behavior between <code>ext4</code> and <code>NTFS</code>.</li>
+<li><strong>Scheduling latency difference (<code>627.23 µs</code> on Linux vs <code>322.55 µs</code> on Windows):</strong> <em>Untested</em> — may reflect differences in <code>time.perf_counter()</code> timer resolution, thread/process scheduling overhead, or single-core boost frequency between the two different CPUs.</li>
+</ul>
 
 
 
