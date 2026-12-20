@@ -195,7 +195,7 @@ Beyond the core DAG engine, the package includes additional modules organized by
 
 ## Limitations
 
-See [docs/limitations.md](docs/limitations.md) for known design boundaries (thread timeout termination, single-node SQLite coordinator throughput, synthetic G8 retry-safety scope, and POSIX-only `sandbox` limits).
+See [docs/limitations.md](docs/limitations.md) for known design boundaries (thread timeout termination, single-node SQLite coordinator throughput, synthetic G8 retry-safety scope, and POSIX-only `sandbox` limits). Testing covers single-machine multi-process crash recovery ([`examples/crash_recovery_demo.py`](examples/crash_recovery_demo.py), output in [`docs/demos/crash_recovery_output.txt`](docs/demos/crash_recovery_output.txt)) and local loopback HTTP only — not multi-node physical clusters, network partitions, or HPC scale.
 
 ## Authorship & Contact
 
