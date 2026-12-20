@@ -436,7 +436,7 @@ def _cmd_signal(args: argparse.Namespace) -> int:
 
 
 def _cmd_coordinator(args: argparse.Namespace) -> int:
-    """Launch distributed coordinator HTTP server."""
+    """Launch multi-node coordinator HTTP server (experimental, stdlib HTTP)."""
     from orchestration_engine.distributed import CoordinatorServer
 
     db_path = args.db or os.environ.get("ORCHESTRATION_ENGINE_DB", "orchestration.db")
@@ -460,7 +460,7 @@ def _cmd_coordinator(args: argparse.Namespace) -> int:
 
 
 def _cmd_worker(args: argparse.Namespace) -> int:
-    """Launch distributed worker agent."""
+    """Launch multi-node worker agent (experimental, stdlib HTTP)."""
     from orchestration_engine.distributed import WorkerAgent
 
     coordinator_url = args.coordinator
@@ -732,7 +732,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     # coordinator
     coord_p = subparsers.add_parser(
-        "coordinator", parents=[common], help="Launch distributed coordinator HTTP server."
+        "coordinator",
+        parents=[common],
+        help="Launch multi-node coordinator HTTP server (experimental, stdlib HTTP).",
     )
     coord_p.add_argument("--host", default="0.0.0.0", help="Host address to bind.")
     coord_p.add_argument(
@@ -743,7 +745,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     # worker
     worker_p = subparsers.add_parser(
-        "worker", parents=[common], help="Launch distributed worker agent."
+        "worker",
+        parents=[common],
+        help="Launch multi-node worker agent (experimental, stdlib HTTP).",
     )
     worker_p.add_argument(
         "--coordinator", required=True, help="Coordinator URL (e.g. http://127.0.0.1:9100)."

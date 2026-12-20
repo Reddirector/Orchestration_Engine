@@ -1,4 +1,4 @@
-"""Zero-Dependency Distributed Worker Cluster.
+"""Multi-Node Worker Cluster (experimental, stdlib HTTP).
 
 Coordinates tasks across multiple machines or container instances over standard HTTP
 without requiring Celery, Redis, RabbitMQ, or ZooKeeper.

@@ -2,7 +2,7 @@
 
 The **Orchestration Engine** is designed to provide zero-dependency, fault-tolerant execution for workflows where steps depend on each other, fail transiently, and require an auditable history.
 
-Below are core production architectures implemented using the engine.
+Below are architecture examples implemented using the engine.
 
 ---
 
@@ -120,11 +120,11 @@ flowchart LR
 
 ---
 
-## 6. Distributed Sagas & Compensating E-Commerce Transactions
+## 6. SQLite-Backed Sagas & Compensating E-Commerce Transactions
 
 **Example Implementation:** [`examples/event_driven_idempotency.py`](https://github.com/Reddirector/Orchestration_Engine/blob/main/examples/event_driven_idempotency.py)
 
-Multi-service financial transactions—such as inventory reservation, payment charging, and cloud license provisioning—cannot rely on traditional distributed 2-phase commit (2PC). Sagas guarantee eventual consistency by executing backward compensating actions if any downstream step fails.
+Multi-step financial workflows—such as inventory reservation, payment charging, and cloud license provisioning—cannot rely on a single database transaction. Sagas provide backward compensating actions if any downstream step fails.
 
 ```mermaid
 flowchart TD
@@ -136,7 +136,7 @@ flowchart TD
 
 ### Key Engineering Patterns
 - **Backward Rollback Ordering:** When a failure occurs, registered compensating transactions execute in reverse topological order (`run_saga`).
-- **Distributed Idempotency Keys:** `IdempotencyStore` guarantees that retry attempts never duplicate credit card charges or double-book stock.
+- **Idempotency Keys with Deduplication:** `IdempotencyStore` provides SQLite-backed idempotency keys with deduplication (at-least-once delivery with dedup) across retries.
 - **Run-Scoped Blackboard:** `WorkflowBlackboard` provides atomic Compare-And-Swap (CAS) and increment counters for cross-task state sharing.
 - **Business SLA Deadlines:** `SLAMonitor` tracks fulfillment deadlines, triggering alerts at 75% elapsed time and escalation upon breach.
 

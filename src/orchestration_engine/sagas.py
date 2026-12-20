@@ -1,6 +1,6 @@
-"""Distributed Sagas and Compensating Transactions.
+"""SQLite-Backed Sagas and Compensating Transactions.
 
-Implements the Saga pattern for multi-step distributed operations (e.g., fintech,
+Implements the Saga pattern for multi-step operations (e.g., fintech,
 order processing, cloud resource provisioning) where transactions cannot be executed
 in a single database transaction. If any step fails or times out, compensations
 (undo actions) are automatically executed in reverse order for all tasks that
@@ -79,7 +79,7 @@ def run_saga(
     inputs: dict[str, Any] | None = None,
     time_source: Callable[[], float] = time.time,
 ) -> SagaResult:
-    """Execute a workflow as a distributed Saga.
+    """Execute a workflow as a SQLite-backed Saga.
 
     If any task in the workflow fails or the workflow status is not SUCCEEDED,
     all previously completed tasks that have a registered compensator are

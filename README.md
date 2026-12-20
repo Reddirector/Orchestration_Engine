@@ -19,12 +19,12 @@ pip install "orchestration-engine[yaml]"
 
 ```python
 import time
-from orchestration_engine import WorkflowBuilder, get_connection, run_workflow
+from orchestration_engine import WorkflowBuilder, get_connection, get_run_status, run_workflow
 
 wf = (
     WorkflowBuilder("wf-1", "example-workflow")
-    .add_task("fetch", "Fetch data", retry_max_attempts=3, timeout_seconds=15.0)
-    .add_task("process", "Process data", dependencies=["fetch"], timeout_seconds=30.0)
+    .task("fetch", "Fetch data", max_attempts=3, timeout_seconds=15.0)
+    .task("process", "Process data", dependencies=["fetch"], timeout_seconds=30.0)
     .build()
 )
 
@@ -33,8 +33,9 @@ def runner(task) -> bool:
     return True
 
 conn = get_connection(":memory:")
-status = run_workflow(wf, {}, time.time, runner, conn)
-print(status)  # WorkflowStatus.SUCCEEDED
+run_id = run_workflow(wf, {}, time.time, runner, conn)
+status = get_run_status(conn, run_id)
+print(status)  # succeeded
 ```
 
 ## Core Engine
@@ -81,7 +82,7 @@ orchestration-engine dlq list --db workflows.db [--json]
 orchestration-engine trace <run_id> --db workflows.db -o trace.json
 orchestration-engine signal <run_id> approval --payload '{"approved": true}' --db workflows.db
 
-# Watchdog supervisor, CDC replication, event compaction, and distributed coordinator/worker
+# Watchdog supervisor, CDC replication, event compaction, and multi-node coordinator/worker (experimental, stdlib HTTP)
 orchestration-engine supervisor --db workflows.db [--timeout 300] [--remedy RETRY] [--json]
 orchestration-engine replicate --serve --host 0.0.0.0 --port 9200 --db primary.db
 orchestration-engine compact --db workflows.db --compact --older-than-days 30 --archive-tar cold.tar.gz --vacuum
@@ -93,17 +94,17 @@ For full CLI documentation, exit codes, and JSON schemas, see [docs/cli.md](docs
 
 ## Extended Capabilities
 
-Beyond the core DAG engine, the package includes additional modules organized by theme. Each module has unit tests in `tests/`; multi-feature end-to-end flows in `examples/` use simulated workloads rather than production infrastructure.
+Beyond the core DAG engine, the package includes additional modules organized by theme. All 53 modules in `src/orchestration_engine/` are exercised by `tests/` (`rate_limiter` is tested inside `tests/test_caching_and_limiter.py` rather than a standalone `test_rate_limiter.py`, and `tests/test_sandbox.py` targets POSIX `setrlimit`); multi-feature end-to-end flows in `examples/` use simulated workloads rather than production infrastructure.
 
 <details>
-<summary>Expand extended capabilities by theme (Resilience, Distributed, Observability, Scheduling, Data)</summary>
+<summary>Expand extended capabilities by theme (Resilience, Multi-Node & Local Coordination, Observability, Scheduling, Data)</summary>
 
 ### Resilience
-- **Modules**: Sagas (`run_saga`), Circuit Breaker (`CircuitBreaker`), Dead Letter Queue (`DeadLetterQueue`), Idempotency Store (`IdempotencyStore`, `@idempotent`), Chaos Injection (`ChaosPolicy`, `ChaosInjector`), Self-Healing Supervisor (`WorkflowSupervisor`), and POSIX Process Sandbox (`sandboxed`, `ResourceLimits`).
+- **Modules**: Sagas (`run_saga`), Circuit Breaker (`CircuitBreaker`), Dead Letter Queue (`DeadLetterQueue`), Idempotency Keys with Deduplication (`IdempotencyStore`, `@idempotent` — at-least-once delivery with dedup), Chaos Injection (`ChaosPolicy`, `ChaosInjector`), Self-Healing Supervisor (`WorkflowSupervisor`), and POSIX Process Sandbox (`sandboxed`, `ResourceLimits`).
 - **Verification**: Covered by unit tests (`test_sagas.py`, `test_circuit_breaker.py`, `test_dead_letter.py`, `test_idempotency.py`, `test_chaos.py`, `test_supervisor.py`, `test_sandbox.py` — POSIX `setrlimit` tests target Linux and fail on Windows). Simulated end-to-end flows are in `examples/enterprise_resilience.py`, `examples/chaos_and_replay.py`, `examples/event_driven_idempotency.py`, and `examples/resilience_and_governance.py`.
 
-### Distributed
-- **Modules**: Stdlib HTTP Coordinator & Worker (`CoordinatorServer`, `WorkerAgent`), SQLite CDC Replication (`CDCReplicationSource`, `CDCReplicationTarget`, `ReplicationServer`), Work Stealing (`WorkStealingRegistry`), Advisory Leases (`acquire_lease`, `TaskLease`), and Tenant Quotas (`TenantQuotaManager`).
+### Multi-Node & Local Coordination
+- **Modules**: Multi-Node HTTP Coordinator & Worker (`CoordinatorServer`, `WorkerAgent` — experimental, stdlib HTTP), Multi-Node SQLite CDC Replication (`CDCReplicationSource`, `CDCReplicationTarget`, `ReplicationServer` — experimental, stdlib HTTP), SQLite-Backed Work Stealing (`WorkStealingRegistry` — single-node / shared-DB), SQLite-Backed Advisory Leases (`acquire_lease`, `TaskLease` — single-node), and Tenant Quotas (`TenantQuotaManager`).
 - **Verification**: Covered by local loopback / in-process unit tests (`test_distributed.py`, `test_replication.py`, `test_stealing.py`, `test_lease.py`, `test_quotas.py`); multi-machine cluster deployments are not tested. Simulated showcases are in `examples/nextgen_showcase.py` and `examples/resilience_and_governance.py`.
 
 ### Observability
@@ -143,8 +144,8 @@ Beyond the core DAG engine, the package includes additional modules organized by
 | `get_run_history` | Retrieve ordered event log tuples for a specific run |
 | `list_runs` | List recorded runs newest first (optionally by `workflow_id`) |
 | `get_connection` | Get or initialize SQLite connection with WAL & migrations |
-| `run_workflow_async` | Native high-throughput asyncio DAG coordinator |
-| `run_workflow_multiprocess` | Multi-process CPU-bound runner bypassing GIL |
+| `run_workflow_async` | Asyncio DAG coordinator for concurrent `async def` and sync tasks |
+| `run_workflow_multiprocess` | Multi-process runner bypassing GIL |
 | `task`, `workflow` | Functional decorators for authoring Python DAGs |
 | `TaskCache` | Deterministic SQLite result memoization with TTL |
 | `TokenBucketRateLimiter` | Thread-safe and async-safe token-bucket rate limiter |
@@ -155,10 +156,10 @@ Beyond the core DAG engine, the package includes additional modules organized by
 | `SignalTimeoutError` | Raised on signal expiration timeout |
 | `TraceExporter`, `Span` | Chrome Trace (Perfetto) and OpenTelemetry W3C trace exporter |
 | `force_complete_task` | Programmatically force/false-complete a task with synthetic fallback |
-| `run_saga`, `SagaResult`, `SagaStatus` | Distributed Sagas with compensating transaction rollbacks |
+| `run_saga`, `SagaResult`, `SagaStatus` | SQLite-backed Sagas with compensating transaction rollbacks |
 | `CircuitBreaker`, `CircuitState`, `CircuitBreakerOpenError` | Persistent resilient circuit breaker for external services |
 | `DeadLetterQueue`, `DeadLetterMessage`, `create_dlq_hook` | Dead Letter Queue for failed task capture, triage, and replay |
-| `TaskLease`, `acquire_lease`, `renew_lease`, `release_lease`, `get_lease` | Distributed advisory mutual exclusion leasing without Redis |
+| `TaskLease`, `acquire_lease`, `renew_lease`, `release_lease`, `get_lease` | SQLite-backed single-node advisory mutual exclusion leasing without Redis |
 | `evaluate_branch`, `apply_branch_decision`, `BranchDecision` | Dynamic decision tree evaluation and conditional path routing |
 | `WatermarkStore`, `Watermark` | Stateful incremental ETL checkpoint and watermark store |
 | `generate_execution_plan`, `ExecutionPlan`, `ExecutionStage` | Dry-run topological execution plan and critical path analyzer |
@@ -166,13 +167,13 @@ Beyond the core DAG engine, the package includes additional modules organized by
 | `StreamPipe`, `run_streaming_pipeline` | Zero-memory chunked streaming with SQLite spill-to-disk spooling |
 | `PriorityTaskQueue`, `TaskPriority` | Multi-priority scheduling and fair multi-tenant concurrency caps |
 | `sandboxed`, `sandboxed_run`, `ResourceLimits` | Isolated subprocess runner with POSIX memory and CPU quotas |
-| `CoordinatorServer`, `WorkerAgent` | Zero-dependency distributed HTTP cluster coordinator and worker agent |
+| `CoordinatorServer`, `WorkerAgent` | Multi-node HTTP cluster coordinator and worker agent (experimental, stdlib HTTP) |
 | `TimerStore`, `DurableTimer`, `TimerStatus`, `create_sleep_marker` | SQLite-backed durable timers and workflow suspensions |
 | `DataContract`, `Field`, `ContractValidationError`, `enforce_contract` | Zero-dependency runtime schema contracts and validation |
 | `ChaosPolicy`, `ChaosInjector`, `ChaosFaultError`, `with_chaos` | Pluggable chaos engineering and deterministic fault injection |
 | `WorkflowReplaySnapshot`, `time_travel_inspect`, `fork_run_from_task` | Historical time-travel inspection and checkpointed run forking |
 | `WorkflowVersionRegistry`, `compute_workflow_hash`, `compare_workflows`, `MigrationPolicy` | Semantic workflow versioning and code drift migration policies |
-| `IdempotencyStore`, `IdempotencyRecord`, `IdempotencyStatus`, `IdempotencyConflictError`, `idempotent` | Distributed exactly-once idempotency keys and state locking |
+| `IdempotencyStore`, `IdempotencyRecord`, `IdempotencyStatus`, `IdempotencyConflictError`, `idempotent` | SQLite-backed idempotency keys with deduplication (at-least-once delivery with dedup) |
 | `EventBus`, `Event`, `EventSubscription`, `WebhookServer` | Event-driven pub/sub bus with wildcard patterns and stdlib webhook server |
 | `WorkflowBlackboard` | Transactional run-scoped KV blackboard with atomic CAS and increments |
 | `SLAMonitor`, `SLAPolicy`, `SLABreachRecord` | Proactive SLA deadline tracking, threshold alerts, and breach escalation |
@@ -182,7 +183,7 @@ Beyond the core DAG engine, the package includes additional modules organized by
 | `AdaptiveConcurrencyPolicy`, `AdaptiveConcurrencyController` | AIMD adaptive concurrency control and system load backpressure |
 | `BLOB_MARKER_KEY`, `BlobReference`, `BlobStore` | Content-addressed compressed blob offloading for large payloads |
 | `CDCRun`, `CDCEvent`, `CDCOutput`, `CDCBatch`, `CDCReplicationSource`, `CDCReplicationTarget`, `ReplicationServer`, `ReplicationClient` | Multi-node SQLite replication and Change Data Capture (CDC) streaming |
-| `WorkerNodeInfo`, `WorkStealingRegistry` | Distributed cluster work stealing, load rebalancing, and dead worker task reclamation |
+| `WorkerNodeInfo`, `WorkStealingRegistry` | SQLite-backed work stealing, load rebalancing, and dead worker task reclamation |
 | `CatchupPolicy`, `BackfillWindow`, `BackfillPlan`, `generate_backfill_plan`, `BackfillExecutor` | Historical backfill planning, anti-thundering-herd jitter, and deterministic interval execution |
 | `TenantQuota`, `TenantUsage`, `TenantQuotaManager`, `TenantQuotaExceededError` | Multi-tenant concurrency limits, token-bucket rate limiting, and fair-share isolation |
 | `TaskExecutionContext`, `Middleware`, `MiddlewarePipeline`, `secret_masking_middleware`, `execution_timer_middleware`, `audit_logging_middleware` | Composable onion task execution middleware, credential masking, duration timing, and audit logs |

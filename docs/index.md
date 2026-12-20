@@ -1,7 +1,7 @@
 # Orchestration Engine
 
-!!! info "Version 1.0.0"
-    Current release: **v1.0.0** (Python 3.12+, zero runtime dependencies). See [Retry Safety (G8)](retry-safety.md) for crash/timeout side-effect benchmarks and [API Reference](api.md) for all 159 exports.
+!!! info "Version 1.1.0"
+    Current release: **v1.1.0** (Python 3.12+, zero runtime dependencies). See [Retry Safety (G8)](retry-safety.md) for crash/timeout side-effect benchmarks and [API Reference](api.md) for all 159 exports.
 
 [![PyPI version](https://img.shields.io/pypi/v/orchestration-engine.svg)](https://pypi.org/project/orchestration-engine/)
 [![Python versions](https://img.shields.io/pypi/pyversions/orchestration-engine.svg)](https://pypi.org/project/orchestration-engine/)
@@ -30,7 +30,7 @@ pip install "orchestration-engine[yaml]"
 
 ## Mission
 
-Multi-step automation pipelines—such as AI agent workflows, ETL transformations, and distributed tool executions—frequently encounter transient network drops, rate limits, and unhandled worker crashes. 
+Multi-step automation pipelines—such as AI agent workflows, ETL transformations, and local tool executions—frequently encounter transient network drops, rate limits, and unhandled worker crashes. 
 
 **Orchestration Engine** is designed to provide robust, deterministic workflow management with:
 - **Zero runtime dependencies**: Pure Python standard library implementation.
@@ -50,9 +50,9 @@ Multi-step automation pipelines—such as AI agent workflows, ETL transformation
 - **Lifecycle Hooks**: Non-blocking callbacks (`on_task_start`, `on_task_succeeded`, `on_task_failed`, `on_task_retry`, `on_workflow_done`) for monitoring and logging.
 - **Developer Ergonomics**: Fluent `WorkflowBuilder` API, JSON and YAML workflow definitions, and a CLI tool (`orchestration-engine`).
 
-## Production Use Cases
+## Use Cases
 
-See the full [Use Cases Guide](use-cases.md) for architectural blueprints and complete implementations:
+See the [Use Cases Guide](use-cases.md) for architectural examples:
 - **[Multi-Step AI Agent Pipelines](use-cases.md#1-multi-step-ai-agent-pipelines)**: LLM tool calling, retrieval, rate limit handling, and fan-in synthesis.
 - **[RAG Ingestion & Vector Indexing](use-cases.md#2-rag-document-ingestion-vector-indexing)**: Document chunking, concurrent embedding generation, and quality verification gates.
 - **[Automated Incident Triage & Remediation](use-cases.md#3-automated-incident-triage-remediation-devops-sre)**: Fan-out telemetry diagnostics, root-cause correlation, automated mitigation, and verification.
