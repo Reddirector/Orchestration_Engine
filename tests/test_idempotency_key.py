@@ -803,7 +803,9 @@ def test_idempotency_key_for_intent_scoping_and_stability(tmp_path: Path) -> Non
     assert seen[0] == seen[1]
 
     conn.execute(
-        "INSERT INTO task_events (workflow_id, task_id, old_state, new_state, timestamp, attempt_count, run_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO task_events "
+        "(workflow_id, task_id, old_state, new_state, timestamp, attempt_count, run_id) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?)",
         ("wf-scope", "pay", "succeeded", "running", time.time(), 2, run_id),
     )
     conn.execute("UPDATE runs SET status = 'running' WHERE run_id = ?", (run_id,))

@@ -59,7 +59,13 @@ def _build_demo_workflow():
     return (
         WorkflowBuilder("wf-crash-demo", "Crash Recovery Demo")
         .task("extract", "Extract data", max_attempts=2, timeout_seconds=10.0)
-        .task("transform", "Transform data", dependencies=["extract"], max_attempts=2, timeout_seconds=10.0)
+        .task(
+            "transform",
+            "Transform data",
+            dependencies=["extract"],
+            max_attempts=2,
+            timeout_seconds=10.0,
+        )
         .task("load", "Load data", dependencies=["transform"], max_attempts=2, timeout_seconds=10.0)
         .build()
     )
@@ -135,7 +141,9 @@ def main() -> int:
         counts = json.loads((demo_dir / "counters.json").read_text(encoding="utf-8"))
 
         print(f"Run ID: {run_id}")
-        print(f"Killed coordinator PID={proc.pid} while transform worker PID={worker_pid} was running")
+        print(
+            f"Killed coordinator PID={proc.pid} while transform worker PID={worker_pid} was running"
+        )
         print(f"Final Run Status: {status_after.value}")
         print()
         print("| Task | Before Kill | After Resume | Executions |")
