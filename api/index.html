@@ -23,11 +23,11 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
-        <title>API Reference - Orchestration Engine</title>
+        <title>API Reference - Orchestration Engine (v1.0.0)</title>
       
     
     
@@ -53,7 +53,7 @@
       
     
     
-    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -94,7 +94,7 @@
 
 <header class="md-header md-header--shadow" data-md-component="header">
   <nav class="md-header__inner md-grid" aria-label="Header">
-    <a href=".." title="Orchestration Engine" class="md-header__button md-logo" aria-label="Orchestration Engine" data-md-component="logo">
+    <a href=".." title="Orchestration Engine (v1.0.0)" class="md-header__button md-logo" aria-label="Orchestration Engine (v1.0.0)" data-md-component="logo">
       
   
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
@@ -108,7 +108,7 @@
       <div class="md-header__ellipsis">
         <div class="md-header__topic">
           <span class="md-ellipsis">
-            Orchestration Engine
+            Orchestration Engine (v1.0.0)
           </span>
         </div>
         <div class="md-header__topic" data-md-component="header-topic">
@@ -230,13 +230,13 @@
 
 <nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
   <label class="md-nav__title" for="__drawer">
-    <a href=".." title="Orchestration Engine" class="md-nav__button md-logo" aria-label="Orchestration Engine" data-md-component="logo">
+    <a href=".." title="Orchestration Engine (v1.0.0)" class="md-nav__button md-logo" aria-label="Orchestration Engine (v1.0.0)" data-md-component="logo">
       
   
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
 
     </a>
-    Orchestration Engine
+    Orchestration Engine (v1.0.0)
   </label>
   
     <div class="md-nav__source">
@@ -376,6 +376,33 @@
     
   
     Core Concepts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../retry-safety/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Retry Safety (G8)
   
 
     
@@ -1080,6 +1107,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#recurring-scheduler" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Recurring Scheduler
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#multi-node-replication-cdc-streaming" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1326,10 +1364,10 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_13" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_14" >
         
           
-          <label class="md-nav__link" for="__nav_13" id="__nav_13_label" tabindex="">
+          <label class="md-nav__link" for="__nav_14" id="__nav_14_label" tabindex="">
             
   
   
@@ -1347,8 +1385,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_13_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_13">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_14_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_14">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1779,10 +1817,10 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_14" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_15" >
         
           
-          <label class="md-nav__link" for="__nav_14" id="__nav_14_label" tabindex="">
+          <label class="md-nav__link" for="__nav_15" id="__nav_15_label" tabindex="">
             
   
   
@@ -1800,8 +1838,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_14_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_14">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_15_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_15">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -2695,6 +2733,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#recurring-scheduler" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Recurring Scheduler
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#multi-node-replication-cdc-streaming" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2797,7 +2846,7 @@
 
 
 <h1 id="api-reference">API Reference<a class="headerlink" href="#api-reference" title="Permanent link">&para;</a></h1>
-<p>Complete reference for all public classes, functions, enums, and exceptions exported by <code>orchestration_engine</code>. The engine provides <strong>116 frozen public API exports</strong> under strict semantic versioning, implemented with <strong>zero external runtime dependencies</strong> (Python 3.10+ standard library).</p>
+<p>Complete reference for all public classes, functions, enums, and exceptions exported by <code>orchestration_engine</code>. The engine provides <strong>159 frozen public API exports</strong> under strict semantic versioning (<code>__version__ == "1.0.0"</code>), implemented with <strong>zero external runtime dependencies</strong> (Python 3.12+ standard library).</p>
 <hr />
 <h2 id="1-models-data-structures">1. Models &amp; Data Structures<a class="headerlink" href="#1-models-data-structures" title="Permanent link">&para;</a></h2>
 <h3 id="task"><code>Task</code><a class="headerlink" href="#task" title="Permanent link">&para;</a></h3>
@@ -2814,7 +2863,9 @@
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="n">next_retry_at</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="n">last_error</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">inputs</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">)</span>
-</code></pre></div></p>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">on_uncertain</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">"retry"</span><span class="p">,</span> <span class="s2">"halt"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"retry"</span>
+</code></pre></div>
+- <code>task.idempotency_key -&gt; str</code>: Read-only deterministic key derived from <code>(run_id, task_id)</code>.</p>
 <h3 id="workflow"><code>Workflow</code><a class="headerlink" href="#workflow" title="Permanent link">&para;</a></h3>
 <p>Dataclass representing a directed acyclic graph of tasks.
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nd">@dataclass</span>
@@ -2857,6 +2908,7 @@
 - <code>TaskState.RUNNING</code>: <code>"running"</code>
 - <code>TaskState.SUCCEEDED</code>: <code>"succeeded"</code>
 - <code>TaskState.RETRY_WAIT</code>: <code>"retry_wait"</code>
+- <code>TaskState.IN_DOUBT</code>: <code>"in_doubt"</code>
 - <code>TaskState.FAILED</code>: <code>"failed"</code>
 - <code>TaskState.CANCELLED</code>: <code>"cancelled"</code></p>
 <h3 id="workflowstatus"><code>WorkflowStatus</code><a class="headerlink" href="#workflowstatus" title="Permanent link">&para;</a></h3>
@@ -2980,6 +3032,7 @@ Resumes an interrupted or partially-failed workflow run from SQLite state withou
 <li><code>get_workflow_history(conn: sqlite3.Connection, workflow_id: str) -&gt; list[tuple[Any, ...]]</code>: Returns historical events for a workflow.</li>
 <li><code>list_runs(conn: sqlite3.Connection, workflow_id: str | None = None) -&gt; list[tuple[Any, ...]]</code>: Lists recorded runs.</li>
 <li><code>force_complete_task(conn: sqlite3.Connection, run_id: str, task_id: str, output: Any = None) -&gt; None</code>: Overrides a failed or stalled task, unblocking downstream dependents with synthetic fallback output.</li>
+<li><code>resolve_in_doubt(conn: sqlite3.Connection, run_id: str, task_id: str, decision: str, *, reason: str | None = None, output: Any = None, timestamp: float | None = None) -&gt; str</code>: Resolves an <code>IN_DOUBT</code> task (<code>"succeeded"</code> or <code>"retry"</code>) and records the decision in the audit log.</li>
 </ul>
 <hr />
 <h2 id="5-resilience-sre-observability">5. Resilience, SRE &amp; Observability<a class="headerlink" href="#5-resilience-sre-observability" title="Permanent link">&para;</a></h2>
@@ -2991,7 +3044,8 @@ Resumes an interrupted or partially-failed workflow run from SQLite state withou
 <a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a>    <span class="n">conn</span><span class="p">:</span> <span class="n">sqlite3</span><span class="o">.</span><span class="n">Connection</span><span class="p">,</span>
 <a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">SagaResult</span><span class="p">:</span>
 </code></pre></div>
-Executes backward compensating transactions in reverse topological order if any step fails.</p>
+Executes backward compensating transactions in reverse topological order if any step fails.
+- <code>SagaStatus</code>: <code>COMPLETED</code>, <code>COMPENSATED</code>, <code>COMPENSATION_FAILED</code>, <code>HALTED_IN_DOUBT</code>.</p>
 <h3 id="resilient-circuit-breaker">Resilient Circuit Breaker<a class="headerlink" href="#resilient-circuit-breaker" title="Permanent link">&para;</a></h3>
 <ul>
 <li><code>CircuitBreaker(name: str, conn: sqlite3.Connection, failure_threshold: int = 5, recovery_timeout: float = 30.0)</code></li>
@@ -3173,6 +3227,12 @@ Executes backward compensating transactions in reverse topological order if any 
 <li><code>.offload_if_large(payload: Any, threshold_bytes: int = 65536) -&gt; Any</code>: Transparently offloads payloads exceeding threshold.</li>
 <li><code>.resolve_if_blob(payload: Any) -&gt; Any</code>: Transparently reloads blob reference if present.</li>
 </ul>
+<h3 id="recurring-scheduler">Recurring Scheduler<a class="headerlink" href="#recurring-scheduler" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>CronSchedule(expression: str)</code>: 5-field cron schedule specification.</li>
+<li><code>IntervalSchedule(seconds: float)</code>: Fixed-interval schedule specification.</li>
+<li><code>WorkflowScheduler(check_interval: float = 1.0, time_source: Callable[[], float] = time.time)</code>: Background daemon for recurring workflow schedules.</li>
+</ul>
 <h3 id="multi-node-replication-cdc-streaming">Multi-Node Replication &amp; CDC Streaming<a class="headerlink" href="#multi-node-replication-cdc-streaming" title="Permanent link">&para;</a></h3>
 <ul>
 <li><code>CDCRun</code>, <code>CDCEvent</code>, <code>CDCOutput</code>, <code>CDCBatch</code>: Dataclasses modeling CDC stream batches.</li>
@@ -3301,7 +3361,7 @@ Executes backward compensating transactions in reverse topological order if any 
       <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.expand", "content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>
