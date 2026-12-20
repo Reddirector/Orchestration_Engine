@@ -199,7 +199,7 @@ See [docs/limitations.md](docs/limitations.md) for known design boundaries (thre
 ## Authorship & Contact
 
 - **Author / Maintainer:** Aditya Kumar ([adityakumarks2008@gmail.com](mailto:adityakumarks2008@gmail.com))
-- **Development History:** The v0.1 core was hand-crafted; Stages 2–7 were developed via autonomous AI agent pairing with human code review and strict automated quality gates.
+- **Development History:** AI-assisted development with human design decisions, code review, and automated quality gates (tests, type checking, linting, CI).
 
 ## License
 
