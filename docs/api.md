@@ -1,6 +1,6 @@
 # API Reference
 
-Complete reference for all public classes, functions, enums, and exceptions exported by `orchestration_engine`. The engine provides **159 frozen public API exports** under strict semantic versioning (`__version__ == "1.0.0"`), implemented with **zero external runtime dependencies** (Python 3.12+ standard library).
+Complete reference for all public classes, functions, enums, and exceptions exported by `orchestration_engine`. The engine provides **159 frozen public API exports** under strict semantic versioning (`__version__ == "1.1.0"`), implemented with **zero external runtime dependencies** (Python 3.12+ standard library).
 
 ---
 
@@ -120,7 +120,7 @@ async def run_workflow_async(
     hooks: Hooks | None = None,
 ) -> WorkflowStatus:
 ```
-Native high-throughput `asyncio` DAG execution coordinator capable of coordinating concurrent `async def` and synchronous tasks with non-blocking timeouts (`asyncio.wait_for`).
+`asyncio` DAG execution coordinator supporting concurrent `async def` and synchronous tasks with non-blocking timeouts (`asyncio.wait_for`).
 
 ### `run_workflow_multiprocess`
 ```python
@@ -132,7 +132,7 @@ def run_workflow_multiprocess(
     max_workers: int | None = None,
 ) -> str:
 ```
-High-throughput execution across separate Python OS child processes, bypassing the GIL for CPU-bound computation and vector embeddings.
+Multi-process execution across separate Python OS child processes, bypassing the GIL for CPU-bound computation and vector embeddings.
 
 ### `run_workflow_from_file`
 ```python
@@ -224,7 +224,7 @@ result = etl_pipeline.run()
 
 ## 5. Resilience, SRE & Observability
 
-### Distributed Sagas
+### SQLite-Backed Sagas
 ```python
 def run_saga(
     workflow: Workflow,
@@ -251,7 +251,7 @@ Executes backward compensating transactions in reverse topological order if any 
 - `TaskCache(conn: sqlite3.Connection, default_ttl_seconds: float | None = None)`: SHA-256 input memoization preventing redundant executions.
 - `TokenBucketRateLimiter(rate: float, capacity: float)`: Thread-safe and async-safe token bucket rate limiter with `@limiter.limit` and `@limiter.limit_async`.
 
-### Distributed Advisory Leases
+### SQLite-Backed Advisory Leases (Single-Node)
 - `acquire_lease(conn, resource_name: str, worker_id: str, ttl_seconds: float = 30.0) -> TaskLease | None`
 - `renew_lease(conn, lease: TaskLease, extend_seconds: float = 30.0) -> bool`
 - `release_lease(conn, lease: TaskLease) -> bool`
@@ -299,13 +299,13 @@ Cyclic execution graphs for autonomous agent loops with reflection:
 - `sandboxed_run(func, *args, limits: ResourceLimits = ..., timeout_seconds: float = ..., **kwargs)`
 - `@sandboxed(max_memory_mb=128, timeout_seconds=10.0)`: Subprocess decorator enforcing kernel-level resource quotas.
 
-### Distributed Worker Cluster
+### Multi-Node Worker Cluster (Experimental, stdlib HTTP)
 - `CoordinatorServer(host="0.0.0.0", port=9100, conn=conn)`: Standalone HTTP coordinator coordinating remote task leases and heartbeats.
 - `WorkerAgent(coordinator_url="http://127.0.0.1:9100", worker_id=...)`: Standalone worker daemon polling and executing tasks over HTTP.
 
 ---
 
-## 8. Enterprise Lifecycle & Data Governance
+## 8. Lifecycle & Data Governance
 
 ### Durable Timers & Suspensions
 - `TimerStore(conn: sqlite3.Connection)`: SQLite-backed timer persistence.
@@ -337,10 +337,10 @@ Cyclic execution graphs for autonomous agent loops with reflection:
 - `compare_workflows(w1: Workflow, w2: Workflow) -> VersionDiff`: Details added/removed/modified tasks.
 - `MigrationPolicy`: `FAIL_FAST`, `DRAIN`, `AUTO_MIGRATE`.
 
-### Distributed Idempotency
-- `IdempotencyStore(conn: sqlite3.Connection)`: 3-phase state locking (`PENDING`, `COMMITTED`, `ABORTED`) with TTL expiration.
+### Idempotency Keys with Deduplication
+- `IdempotencyStore(conn: sqlite3.Connection)`: 3-phase state locking (`PENDING`, `COMMITTED`, `ABORTED`) with TTL expiration (SQLite-backed, single-node).
 - `IdempotencyRecord`, `IdempotencyStatus`, `IdempotencyConflictError`
-- `@idempotent(store, key_builder)`: Decorator ensuring exactly-once execution.
+- `@idempotent(store, key_builder)`: Decorator for idempotency keys with deduplication (at-least-once delivery with dedup).
 
 ### Reactive Event Bus & Webhook Server
 - `EventBus()`: Wildcard topic pub/sub engine (`orders.*`).
@@ -412,7 +412,7 @@ Cyclic execution graphs for autonomous agent loops with reflection:
 - `ReplicationServer(db_path: str, host: str = "0.0.0.0", port: int = 9200)`: Zero-dependency stdlib HTTP CDC publisher.
 - `ReplicationClient(replica_conn_or_path: str | sqlite3.Connection, primary_url: str)`: Polling HTTP replication client.
 
-### Distributed Work Stealing & Dead Worker Reclamation
+### SQLite-Backed Work Stealing & Dead Worker Reclamation
 - `WorkerNodeInfo`: Dataclass tracking worker id, capacity, active tasks, heartbeat, status, and host/port.
 - `WorkStealingRegistry(conn_or_path: sqlite3.Connection | str)`: Multi-worker registry for dynamic load balancing.
   - `.register_worker(worker_id, capacity=4, host="127.0.0.1", port=0)`

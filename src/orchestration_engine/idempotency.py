@@ -1,7 +1,7 @@
-"""Distributed Idempotency and Exactly-Once Execution Semantics.
+"""SQLite-Backed Idempotency Keys with Deduplication.
 
-Guarantees that side-effecting operations (e.g. payment processing, order creation)
-are executed at most once, even across worker retries, timeouts, and concurrent attempts.
+Provides idempotency keys with deduplication (at-least-once delivery with dedup)
+across worker retries, timeouts, and concurrent attempts.
 """
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ class IdempotencyRecord:
 
 
 class IdempotencyStore:
-    """SQLite-backed distributed idempotency store with three-phase commit semantics."""
+    """SQLite-backed single-node idempotency store with three-phase commit semantics."""
 
     def __init__(
         self,
@@ -235,7 +235,7 @@ def idempotent(
     *,
     ttl_seconds: float | None = 3600.0,
 ) -> Callable[[F], F]:
-    """Decorator to enforce exactly-once execution semantics on a function."""
+    """Decorator for idempotency keys with deduplication (at-least-once delivery with dedup)."""
 
     def decorator(func: F) -> F:
         @functools.wraps(func)

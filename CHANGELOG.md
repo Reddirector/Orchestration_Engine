@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-20
+
+### Added
+- **Deterministic Task Idempotency Keys (`task.idempotency_key`)**: Read-only key derived from `(run_id, task_id)` that remains identical across retries, `resume_run`, and keyed subworkflows (`execute_subworkflow(..., subworkflow_key=...)`).
+- **Uncertain Failure Halting (`on_uncertain="halt"`, `TaskState.IN_DOUBT`, `resolve_in_doubt`)**: Moves tasks to `TaskState.IN_DOUBT` on timeout, worker death, unhandled exception, or `RUNNING` state found during `resume_run`, pausing automatic retries until resolved via `resolve_in_doubt(...)` (with audit trail recording and Saga/DLQ integration).
+- **G8 Retry-Safety Benchmark (`benchmarks/regenbench/docs/G8_RESULTS.md`)**: Synthetic 5,400-trial evaluation of `before` (`1d4d4d1`), `key` (`task.idempotency_key`), and `halt` (`on_uncertain="halt"`).
+- **README Quickstart Regression Test (`tests/test_readme_quickstart.py`)**: Extracts and executes the `README.md` quickstart snippet in CI.
+
+### Fixed
+- **`resume_run` Input Persistence**: Persist and restore `task.inputs` in workflow definitions across `resume_run`.
+- **Subworkflow Key Guards**: Reject duplicate unkeyed `execute_subworkflow` calls in the same parent attempt and reject reused child `run_id` calls whose definition or inputs differ.
+- **Documentation & Quickstart Sync**: Fixed `WorkflowBuilder.task(...)` quickstart example in `README.md`, synced `docs/` and `mkdocs.yml` to `1.1.0` (159 exports), and clarified single-node SQLite vs experimental multi-node stdlib HTTP capabilities.
+
 ## [1.0.0] - 2026-11-07
 
 ### Added

@@ -44,3 +44,11 @@ In the Thread backend (`executor="thread"`):
 - `task.idempotency_key` only prevents duplicate side effects if the downstream service honours `Idempotency-Key` headers; if the service deduplicates solely by key without checking payload equivalence, genuinely changed retries at the same step are also blocked (`30/30` in the synthetic G8 benchmark).
 - `on_uncertain="halt"` (`TaskState.IN_DOUBT`) stops execution for human review via `resolve_in_doubt` rather than classifying argument drift automatically.
 - The G8 benchmark uses synthetic mutations and a local SQLite-backed mock server (`MockServicesServer`), not real-world drift rates.
+
+---
+
+## 6. Test Coverage & Platform Scope
+
+- All 53 modules in `src/orchestration_engine/` are exercised by `tests/` (`rate_limiter` is tested inside `tests/test_caching_and_limiter.py` rather than a dedicated `test_rate_limiter.py`).
+- `tests/test_sandbox.py` uses POSIX `resource.setrlimit` and targets Linux; on Windows it fails due to `setrlimit` / `multiprocessing` spawn differences.
+- Multi-node HTTP (`CoordinatorServer` / `WorkerAgent` and `ReplicationServer` / `ReplicationClient`) is experimental and tested only on local loopback in `tests/test_distributed.py` and `tests/test_replication.py`.

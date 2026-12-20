@@ -141,7 +141,7 @@ logging.getLogger("orchestration_engine").addHandler(logging.NullHandler())
 try:
     __version__ = importlib.metadata.version("orchestration-engine")
 except importlib.metadata.PackageNotFoundError:
-    __version__ = "1.0.0"
+    __version__ = "1.1.0"
 
 __all__ = [
     "__version__",
@@ -187,7 +187,7 @@ __all__ = [
     "TraceExporter",
     "Span",
     "force_complete_task",
-    # Enterprise Work Fields
+    # Extended Modules
     "run_saga",
     "SagaResult",
     "SagaStatus",
@@ -248,7 +248,7 @@ __all__ = [
     "WorkflowVersionRegistry",
     "compute_workflow_hash",
     "compare_workflows",
-    # Enterprise Platform Expansion
+    # Extended Platform Modules
     "IdempotencyStatus",
     "IdempotencyConflictError",
     "IdempotencyRecord",
@@ -287,7 +287,7 @@ __all__ = [
     "CDCReplicationTarget",
     "ReplicationServer",
     "ReplicationClient",
-    # Distributed Stealing & Reclamation
+    # Work Stealing & Reclamation
     "WorkerNodeInfo",
     "WorkStealingRegistry",
     # Historical Backfill & Catchup

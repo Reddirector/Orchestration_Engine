@@ -1,9 +1,9 @@
 """
-Distributed Work Stealing & Dead Worker Reclamation for Orchestration Engine.
+SQLite-Backed Work Stealing & Dead Worker Reclamation for Orchestration Engine.
 
-Enables multi-worker clusters to dynamically balance task distribution by allowing
-under-utilized workers to steal ready tasks from overloaded peers, while automatically
-reclaiming orphaned tasks from dead or non-responsive worker nodes.
+Enables multiple local workers sharing a SQLite database to balance task distribution
+by allowing under-utilized workers to steal ready tasks from overloaded peers, while
+reclaiming orphaned tasks from dead or non-responsive worker records.
 """
 
 from __future__ import annotations

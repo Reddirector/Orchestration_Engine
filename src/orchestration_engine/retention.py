@@ -1,6 +1,6 @@
 """Tiered Cold-Archival and SQLite Audit Log Compaction.
 
-Provides production data retention policies, pruning historical microsecond events from
+Provides data retention policies, pruning historical microsecond events from
 active SQLite tables, exporting full run bundles into compressed .tar.gz cold storage,
 and vacuuming database files without third-party dependencies.
 """

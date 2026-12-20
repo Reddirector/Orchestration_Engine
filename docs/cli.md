@@ -276,7 +276,7 @@ orchestration-engine signal <run_id> <signal_name> [--payload <json>] [--db <pat
 
 ### 11. `coordinator`
 
-Launches the zero-dependency distributed HTTP coordinator server. Orchestrates remote task polling, heartbeats, and run completion reporting across multiple worker agents over HTTP.
+Launches the multi-node HTTP coordinator server (experimental, stdlib HTTP). Orchestrates remote task polling, heartbeats, and run completion reporting across worker agents over HTTP.
 
 ```bash
 orchestration-engine coordinator [--host <host>] [--port <port>] [--db <path>]
@@ -290,7 +290,7 @@ orchestration-engine coordinator [--host <host>] [--port <port>] [--db <path>]
 
 ### 12. `worker`
 
-Launches an autonomous distributed worker daemon that connects to a remote coordinator over HTTP, polls available tasks, executes them, and streams back heartbeat status and completion payloads.
+Launches an experimental multi-node worker daemon that connects to a remote coordinator over stdlib HTTP, polls available tasks, executes them, and streams back heartbeat status and completion payloads.
 
 ```bash
 orchestration-engine worker --coordinator <coordinator_url>

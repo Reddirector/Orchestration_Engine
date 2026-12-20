@@ -1,8 +1,8 @@
-"""Distributed Advisory Leasing and Mutual Exclusion Locks.
+"""SQLite-Backed Advisory Leasing and Mutual Exclusion Locks.
 
-Provides atomic distributed mutual exclusion across worker processes and nodes
+Provides atomic single-node mutual exclusion across local worker processes and threads
 using SQLite WAL mode without requiring external services like Redis or ZooKeeper.
-Ensures only one worker executes a partitioned workflow step, scheduled batch, or
+Ensures only one local worker executes a partitioned workflow step, scheduled batch, or
 critical resource at any given moment.
 """
 
@@ -168,7 +168,7 @@ def get_lease(db_path: str, resource_id: str) -> LeaseInfo | None:
 
 
 class TaskLease:
-    """Context manager for distributed mutual exclusion with automatic heartbeat renewal."""
+    """Context manager for SQLite-backed mutual exclusion with automatic heartbeat renewal."""
 
     def __init__(
         self,

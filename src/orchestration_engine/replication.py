@@ -1,6 +1,6 @@
-"""Multi-Node SQLite Replication and Change Data Capture (CDC) Synchronization.
+"""Multi-Node SQLite Replication and Change Data Capture (experimental, stdlib HTTP).
 
-Enables primary-to-replica event stream synchronization across distributed worker nodes
+Enables primary-to-replica event stream synchronization across worker nodes
 using standard library HTTP and incremental change capture on runs, task_events, and task_outputs.
 """
 
