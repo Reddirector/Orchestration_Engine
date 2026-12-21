@@ -1,7 +1,7 @@
 # Orchestration Engine
 
-!!! info "Version 1.2.0"
-    Current release: **v1.2.0** (Python 3.12+, zero runtime dependencies). See [Retry Safety (G8)](retry-safety.md) for crash/timeout side-effect benchmarks and [API Reference](api.md) for all 159 exports.
+!!! info "Version 1.2.1"
+    Current release: **v1.2.1** (Python 3.12+, zero runtime dependencies). See [Retry Safety (G8)](retry-safety.md) for crash/timeout side-effect benchmarks and [API Reference](api.md) for all 159 exports.
 
 [![PyPI version](https://img.shields.io/pypi/v/orchestration-engine.svg)](https://pypi.org/project/orchestration-engine/)
 [![Python versions](https://img.shields.io/pypi/pyversions/orchestration-engine.svg)](https://pypi.org/project/orchestration-engine/)

@@ -1,6 +1,6 @@
 # API Reference
 
-Complete reference for all public classes, functions, enums, and exceptions exported by `orchestration_engine`. The engine provides **159 frozen public API exports** under strict semantic versioning (`__version__ == "1.2.0"`), implemented with **zero external runtime dependencies** (Python 3.12+ standard library).
+Complete reference for all public classes, functions, enums, and exceptions exported by `orchestration_engine`. The engine provides **159 frozen public API exports** under strict semantic versioning (`__version__ == "1.2.1"`), implemented with **zero external runtime dependencies** (Python 3.12+ standard library).
 
 ---
 
