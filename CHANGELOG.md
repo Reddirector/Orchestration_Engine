@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.1] - 2026-12-21
+
+### Changed
+- **Documentation-only release**: Updates the PyPI package README and documentation without changing runtime behavior.
+- **Corrected G8c results**: Separates `CHANGED` (`N1+N2`, 60 trials) from explicit identical-payload repeats (`N3`, 30 trials) and splits `silent_loss` vs `loud_409` conflict outcomes (see the Erratum section of `benchmarks/regenbench/docs/G8_RESULTS.md`, `docs/decisions/015-idempotency-key-scope.md`, `docs/retry-safety.md`, and `README.md`).
+- **Environment-labeled benchmark table**: Adds a single-source-of-truth environment comparison table (Linux vs Windows 11, I/O-sleep workload note, and untested hypotheses) in `docs/performance.md`.
+
 ## [1.2.0] - 2026-12-20
 
 ### Added
