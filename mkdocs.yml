@@ -46,6 +46,7 @@ nav:
   - Use Cases: use-cases.md
   - Core Concepts: concepts.md
   - Retry Safety (G8): retry-safety.md
+  - "Note: Retry Safety Under Crashes": notes/retry-safety-under-crashes.md
   - Architecture: architecture.md
   - API Reference: api.md
   - CLI Reference: cli.md
