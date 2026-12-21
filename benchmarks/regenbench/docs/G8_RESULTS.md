@@ -158,3 +158,14 @@ This is an inherent trade-off, not a bug in key hashing: **the engine cannot dis
 - **On `N3` (explicit repeat with identical payload, 30 trials):** `step_key`, `payload_key`, and `step_key_conflict` all deduplicate `30/30` (returning the cached `200 OK`), while `intent_key` passes `30/30` through **only because the harness supplies the distinct `intent_id`**.
 - **Caller-intent oracle caveat:** `intent_key` reaches `0` duplicates on `D1–D5` and `0` blocked changes on `CHANGED` and `N3` **only because the harness supplies the correct `intent_id` (an oracle)**; this demonstrates that the disambiguation problem moves to the caller rather than being solved by the engine alone.
 - **Determinism & limitations:** All counts are deterministic outcomes of the key derivation across seeds `0..9`, not statistical estimates (no confidence intervals or real-world drift rates are implied). Synthetic mutations, local SQLite-backed `MockServicesServer`, single-node execution.
+
+---
+
+## 7. Erratum 2026-12-21 — Correcting `CP-C` Description and 6-Variant Reworded Group Label
+
+- **Reworded-retry group label (`180` trials):**
+  - *Old wording:* `D1–D5 (180 trials)` and `3 scenarios × 10 seeds`.
+  - *New wording:* **`D1, D2a, D2b, D3–D5` (`6` variants: `D1`, `D2a`, `D2b`, `D3`, `D4`, `D5`) × `3` mock services (`payments`, `email`, `tickets`) × `10` seeds (`0..9`) = `180` trials**. (`D2` is split into `D2a` key reorder and `D2b` string padding in `mutators.py`.)
+- **`CP-C` in `g8_engine.py`:**
+  - *Old wording:* Describing `CP-C` as crashing after committing local engine state.
+  - *New wording:* In `g8_engine.py:318–319`, `CrashInjector.maybe_crash(..., "CP-C")` executes immediately after `CP-B2` inside `worker1_runner` before `TaskResult(ok=True)` returns and before the engine writes `SUCCEEDED` to SQLite, so both `CP-B2` and `CP-C` cause `worker2` to re-run `target` and reach the service on `resume_run`. (In `G8b` only, `IdempotencyStore.commit()` runs before `CP-B2`/`CP-C`.)
