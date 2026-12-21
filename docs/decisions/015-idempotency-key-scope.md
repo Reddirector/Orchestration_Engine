@@ -4,11 +4,11 @@
 Accepted (v1.2.0)
 
 ## Context
-`task.idempotency_key` hashes `(run_id, task_id)` so a task step emits the same key across retries and `resume_run`. In the G8 benchmark (`benchmarks/regenbench/docs/G8_RESULTS.md`), forwarding `task.idempotency_key` prevented duplicate side effects on identical and reworded retries (`0/180` duplicates on `D1–D5` at `CP-B2` and `CP-C`), but also caused the mock server to silently drop genuinely changed payloads (`60/60` `silent_loss` on `CHANGED = N1+N2`) and explicit identical-payload repeats (`30/30` on `N3`).
+`task.idempotency_key` hashes `(run_id, task_id)` so a task step emits the same key across retries and `resume_run`. In the G8 benchmark (`benchmarks/regenbench/docs/G8_RESULTS.md`), forwarding `task.idempotency_key` prevented duplicate side effects on identical and reworded retries (`0/180` duplicates on `D1, D2a, D2b, D3–D5` at `CP-B2` and `CP-C`), but also caused the mock server to silently drop genuinely changed payloads (`60/60` `silent_loss` on `CHANGED = N1+N2`) and explicit identical-payload repeats (`30/30` on `N3`).
 
 ## Options Considered (at `CP-B2` & `CP-C`, Deterministic Across Seeds `0..9`)
 
-| Option | `D1–D5` (`180`) Reworded Retry | `CHANGED = N1+N2` (`60`) Changed Payload | `N3` (`30`) Explicit Repeat | Notes |
+| Option | `D1, D2a, D2b, D3–D5` (`180`) Reworded Retry | `CHANGED = N1+N2` (`60`) Changed Payload | `N3` (`30`) Explicit Repeat | Notes |
 |---|---|---|---|---|
 | **A. Step-level key** (`task.idempotency_key`) | `180` dedup, `0` dup | `0` passed, `60` `silent_loss` | `0` passed, `30` dedup | Default behavior |
 | **B. Payload-scoped key** (`idempotency_key_for(payload)`) | `90` dedup, `90` dup | `60` passed, `0` `silent_loss` | `0` passed, `30` dedup | Opt-in per call |
