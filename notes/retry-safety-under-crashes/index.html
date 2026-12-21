@@ -1676,12 +1676,12 @@
 <h2 id="1-problem">1. Problem<a class="headerlink" href="#1-problem" title="Permanent link">&para;</a></h2>
 <p>When a workflow task commits an external side effect—such as charging a payment card or sending an email—and then crashes or times out before acknowledging completion, the coordinator cannot tell whether the effect happened. Automatic retries or <code>resume_run</code> re-execute the interrupted step under at-least-once semantics, which can repeat the side effect.</p>
 <h2 id="2-setup">2. Setup<a class="headerlink" href="#2-setup" title="Permanent link">&para;</a></h2>
-<p>We evaluated four idempotency-key derivations in a synthetic benchmark (<code>benchmarks/regenbench</code>) against a local SQLite-backed mock service (<code>MockServicesServer</code>) that honours <code>Idempotency-Key</code> headers. Results below cover crash points <code>CP-B2</code> (worker crashes after the service commits and responds) and <code>CP-C</code> (worker crashes after committing local state), where a second attempt reaches the service. Each scenario ran deterministically across <code>3</code> scenarios × <code>10</code> seeds (<code>0..9</code>), yielding exact counts rather than real-world drift rates:</p>
+<p>We evaluated four idempotency-key derivations in <code>benchmarks/regenbench</code> against a local SQLite-backed mock service (<code>MockServicesServer</code>) that honours <code>Idempotency-Key</code> headers. Counts below cover crash points <code>CP-B2</code> (worker dies after the service commits and responds, before returning <code>TaskResult</code>) and <code>CP-C</code> (in <code>g8_engine.py</code>, placed immediately after <code>CP-B2</code> inside <code>worker1_runner</code> before <code>SUCCEEDED</code> is committed to SQLite), where a second attempt reaches the service. Each drift group ran across <code>3</code> mock services (<code>payments</code>, <code>email</code>, <code>tickets</code>) × <code>10</code> seeds (<code>0..9</code>):</p>
 <ul>
-<li><code>D0</code> (identical retry): <code>30</code> trials</li>
-<li><code>D1–D5</code> (reworded retry of the same intent): <code>180</code> trials</li>
-<li><code>CHANGED</code> (<code>N1+N2</code>, payload really differs): <code>60</code> trials</li>
-<li><code>N3</code> (deliberate repeat with identical payload and a different <code>intent_id</code> label): <code>30</code> trials</li>
+<li><code>D0</code> (identical retry, 1 variant): <code>30</code> trials</li>
+<li><code>D1, D2a, D2b, D3–D5</code> (reworded retry of the same intent, 6 variants): <code>180</code> trials</li>
+<li><code>CHANGED</code> (<code>N1+N2</code>, payload differs, 2 variants): <code>60</code> trials</li>
+<li><code>N3</code> (deliberate repeat with identical payload and a different <code>intent_id</code> label, 1 variant): <code>30</code> trials</li>
 </ul>
 <h2 id="3-results-cp-b2-and-cp-c">3. Results (<code>CP-B2</code> and <code>CP-C</code>)<a class="headerlink" href="#3-results-cp-b2-and-cp-c" title="Permanent link">&para;</a></h2>
 <table>
@@ -1689,7 +1689,7 @@
 <tr>
 <th>Key Derivation</th>
 <th style="text-align: right;"><code>D0</code> (<code>30</code>) <code>dup</code></th>
-<th><code>D1–D5</code> (<code>180</code>) <code>dedup / dup / 409</code></th>
+<th><code>D1, D2a, D2b, D3–D5</code> (<code>180</code>) <code>dedup / dup / 409</code></th>
 <th><code>CHANGED = N1+N2</code> (<code>60</code>) <code>passed / silent_loss / 409</code></th>
 <th><code>N3</code> (<code>30</code>) <code>passed / dedup / 409</code></th>
 </tr>
@@ -1726,15 +1726,15 @@
 </tbody>
 </table>
 <h2 id="4-finding">4. Finding<a class="headerlink" href="#4-finding" title="Permanent link">&para;</a></h2>
-<p>Within the benchmark's definitions, an identical retry (<code>D0</code>) and a deliberate identical repeat (<code>N3</code>) send the exact same request on the wire and differ only in the caller's <code>intent_id</code> label. As a logical consequence, any key computed solely from the step and the request payload cannot both deduplicate <code>D0</code> and allow <code>N3</code>. The <code>intent_key</code> row reaches zero duplicates and zero blocked changes only because the benchmark harness supplies the correct <code>intent_id</code> (an oracle); this moves the disambiguation responsibility to the caller rather than solving it inside the engine.</p>
+<p>Within the benchmark's definitions, an identical retry (<code>D0</code>) and a deliberate identical repeat (<code>N3</code>) send the exact same request on the wire and differ only in the caller's <code>intent_id</code> label. As a logical consequence, any key computed solely from the step and the request payload cannot both deduplicate <code>D0</code> and allow <code>N3</code>. The <code>intent_key</code> row reaches zero duplicates and zero blocked changes only because the harness supplies the correct <code>intent_id</code> (an oracle); this moves disambiguation to the caller rather than solving it inside the engine.</p>
 <h2 id="5-practical-guidance">5. Practical Guidance<a class="headerlink" href="#5-practical-guidance" title="Permanent link">&para;</a></h2>
-<p>For changed payloads (<code>CHANGED</code>), a loud conflict (<code>step_key_conflict</code>, HTTP <code>409</code>) is a better failure mode than silently returning a stale cached response (<code>60</code> loud <code>409</code> errors vs <code>60</code> silent drops), at the cost that <code>90</code> of <code>180</code> reworded retries (<code>D1–D5</code>) also receive <code>409</code> errors that the caller must handle. <code>orchestration-engine</code> keeps the step-level <code>task.idempotency_key</code> unchanged by default and provides two opt-in mechanisms: <code>Task.idempotency_key_for(intent)</code> to scope keys by payload or caller-supplied semantic intent, and <code>on_uncertain="halt"</code> to move timed-out, crashed, or exception-interrupted tasks to <code>TaskState.IN_DOUBT</code> for human review via <code>resolve_in_doubt</code>.</p>
+<p>For <code>CHANGED</code> payloads, a loud conflict (<code>step_key_conflict</code>, HTTP <code>409</code>) surfaces payload mismatches instead of silently returning a stale cached response (<code>60</code> loud <code>409</code> errors vs <code>60</code> silent drops), at the cost that <code>90</code> of <code>180</code> reworded retries (<code>D1, D2a, D2b, D3–D5</code>) also receive <code>409</code> errors that the caller must handle. <code>orchestration-engine</code> keeps <code>task.idempotency_key</code> unchanged by default and provides two opt-in mechanisms: <code>Task.idempotency_key_for(intent)</code> to scope keys by payload or caller-supplied semantic intent, and <code>on_uncertain="halt"</code> to move timed-out, crashed, or exception-interrupted tasks to <code>TaskState.IN_DOUBT</code> for review via <code>resolve_in_doubt</code>.</p>
 <h2 id="6-limitations">6. Limitations<a class="headerlink" href="#6-limitations" title="Permanent link">&para;</a></h2>
-<p>This evaluation uses a synthetic mock service on a single machine under one fault model (process kill). The engine is not tested across physical nodes, real network partitions, or at HPC scale, and the table reports deterministic outcomes across seeds <code>0..9</code>, not statistical estimates. The crash-recovery demo (<code>examples/crash_recovery_demo.py</code>) shows that already-completed tasks (<code>extract</code>, <code>1</code> execution) are not re-executed after a coordinator kill, while the interrupted task (<code>transform</code>, <code>2</code> executions) is re-executed—the same at-least-once behavior addressed here.</p>
+<p>This evaluation uses a synthetic mock service on one machine under one fault model (process kill). The engine is not tested across physical nodes, network partitions, or HPC scale, and counts are deterministic across seeds <code>0..9</code>, not statistical estimates. The crash-recovery demo (<code>examples/crash_recovery_demo.py</code>) shows completed tasks (<code>extract</code>, <code>1</code> execution) are not re-executed after a coordinator kill, while the interrupted task (<code>transform</code>, <code>2</code> executions) re-executes—the same at-least-once behavior addressed here.</p>
 <h2 id="7-reproduce">7. Reproduce<a class="headerlink" href="#7-reproduce" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Library version:</strong> <code>orchestration-engine</code> <code>1.2.1</code></li>
-<li><strong>G8c benchmark:</strong> <code>cd benchmarks/regenbench &amp;&amp; uv run python scripts/run_g8c.py</code></li>
+<li><strong>G8c benchmark:</strong> <code>cd benchmarks/regenbench &amp;&amp; uv run python scripts/run_g8c.py</code> (measured once on Windows 11 / i7-13700HX / Python 3.12.16: 7,200 trials in <code>1609.4 s</code>, ~27 min; 3,600-trial gate in <code>710.4 s</code>)</li>
 <li><strong>Crash-recovery demo:</strong> <code>uv run python examples/crash_recovery_demo.py</code></li>
 <li><strong>References:</strong> <a href="https://github.com/Reddirector/Orchestration_Engine/blob/main/benchmarks/regenbench/docs/G8_RESULTS.md">G8 Results &amp; Erratum</a> · <a href="../../decisions/015-idempotency-key-scope/">ADR 015</a></li>
 </ul>

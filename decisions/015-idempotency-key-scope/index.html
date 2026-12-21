@@ -1610,13 +1610,13 @@
 <h2 id="status">Status<a class="headerlink" href="#status" title="Permanent link">&para;</a></h2>
 <p>Accepted (v1.2.0)</p>
 <h2 id="context">Context<a class="headerlink" href="#context" title="Permanent link">&para;</a></h2>
-<p><code>task.idempotency_key</code> hashes <code>(run_id, task_id)</code> so a task step emits the same key across retries and <code>resume_run</code>. In the G8 benchmark (<code>benchmarks/regenbench/docs/G8_RESULTS.md</code>), forwarding <code>task.idempotency_key</code> prevented duplicate side effects on identical and reworded retries (<code>0/180</code> duplicates on <code>D1–D5</code> at <code>CP-B2</code> and <code>CP-C</code>), but also caused the mock server to silently drop genuinely changed payloads (<code>60/60</code> <code>silent_loss</code> on <code>CHANGED = N1+N2</code>) and explicit identical-payload repeats (<code>30/30</code> on <code>N3</code>).</p>
+<p><code>task.idempotency_key</code> hashes <code>(run_id, task_id)</code> so a task step emits the same key across retries and <code>resume_run</code>. In the G8 benchmark (<code>benchmarks/regenbench/docs/G8_RESULTS.md</code>), forwarding <code>task.idempotency_key</code> prevented duplicate side effects on identical and reworded retries (<code>0/180</code> duplicates on <code>D1, D2a, D2b, D3–D5</code> at <code>CP-B2</code> and <code>CP-C</code>), but also caused the mock server to silently drop genuinely changed payloads (<code>60/60</code> <code>silent_loss</code> on <code>CHANGED = N1+N2</code>) and explicit identical-payload repeats (<code>30/30</code> on <code>N3</code>).</p>
 <h2 id="options-considered-at-cp-b2-cp-c-deterministic-across-seeds-09">Options Considered (at <code>CP-B2</code> &amp; <code>CP-C</code>, Deterministic Across Seeds <code>0..9</code>)<a class="headerlink" href="#options-considered-at-cp-b2-cp-c-deterministic-across-seeds-09" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
 <tr>
 <th>Option</th>
-<th><code>D1–D5</code> (<code>180</code>) Reworded Retry</th>
+<th><code>D1, D2a, D2b, D3–D5</code> (<code>180</code>) Reworded Retry</th>
 <th><code>CHANGED = N1+N2</code> (<code>60</code>) Changed Payload</th>
 <th><code>N3</code> (<code>30</code>) Explicit Repeat</th>
 <th>Notes</th>
