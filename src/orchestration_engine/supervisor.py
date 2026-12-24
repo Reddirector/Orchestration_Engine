@@ -8,9 +8,12 @@ and records diagnostic incident trails.
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import time
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -68,16 +71,22 @@ class WorkflowSupervisor:
         self.policy = policy or SupervisorPolicy()
         self._init_tables()
 
-    def _get_conn(self) -> sqlite3.Connection:
+    @contextmanager
+    def _conn_ctx(self) -> Iterator[sqlite3.Connection]:
         if self._conn is not None:
-            return self._conn
+            yield self._conn
+            return
         if self._db_path is not None:
-            return get_connection(self._db_path)
+            conn = get_connection(self._db_path)
+            try:
+                yield conn
+            finally:
+                conn.close()
+            return
         raise RuntimeError("WorkflowSupervisor has no database connection configured.")
 
     def _init_tables(self) -> None:
-        conn = self._get_conn()
-        with conn:
+        with self._conn_ctx() as conn, conn:
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS supervisor_incidents (
@@ -104,18 +113,27 @@ class WorkflowSupervisor:
     ) -> list[ZombieTaskIncident]:
         """Scan active runs for tasks stuck in RUNNING state past the configured timeout."""
         now = time.time() if time_source is None else time_source
-        conn = self._get_conn()
-
         incidents: list[ZombieTaskIncident] = []
 
-        with conn:
-            # Find active runs and their workflow_id
+        with self._conn_ctx() as conn, conn:
+            # Find active runs and their workflow_id / definition_json
             cursor = conn.execute(
-                "SELECT run_id, workflow_id FROM runs WHERE status = 'running'"
+                "SELECT run_id, workflow_id, definition_json FROM runs WHERE status = 'running'"
             )
             active_runs = cursor.fetchall()
 
-            for run_id, wf_id in active_runs:
+            for run_id, wf_id, definition_json in active_runs:
+                on_uncertain_map: dict[str, str] = {}
+                if definition_json:
+                    try:
+                        defn = json.loads(definition_json)
+                        for t_def in defn.get("tasks", []):
+                            tid_def = t_def.get("task_id")
+                            if tid_def is not None:
+                                on_uncertain_map[tid_def] = t_def.get("on_uncertain", "retry")
+                    except (TypeError, ValueError):
+                        on_uncertain_map = {}
+
                 # Find latest event per task in this run
                 cursor = conn.execute(
                     """
@@ -139,7 +157,14 @@ class WorkflowSupervisor:
                         if elapsed >= self.policy.stuck_timeout_seconds:
                             # Zombie task identified!
                             inc = self._heal_task(
-                                conn, run_id, wf_id, tid, elapsed, attempt, now
+                                conn,
+                                run_id,
+                                wf_id,
+                                tid,
+                                elapsed,
+                                attempt,
+                                now,
+                                on_uncertain=on_uncertain_map.get(tid, "retry"),
                             )
                             incidents.append(inc)
 
@@ -154,6 +179,8 @@ class WorkflowSupervisor:
         elapsed: float,
         attempt: int,
         now: float,
+        *,
+        on_uncertain: str = "retry",
     ) -> ZombieTaskIncident:
         """Apply the configured remedy to a stuck task."""
         # Check prior incidents count for this task
@@ -172,7 +199,31 @@ class WorkflowSupervisor:
             f"(threshold: {self.policy.stuck_timeout_seconds:.1f}s)"
         )
 
-        if remedy == AutoRemedy.RETRY:
+        if remedy == AutoRemedy.RETRY and on_uncertain == "halt":
+            # Respect on_uncertain="halt": move to in_doubt instead of auto-retrying
+            reason += "; halted in_doubt (on_uncertain='halt')"
+            remedy = AutoRemedy.NOTIFY
+            conn.execute(
+                """
+                INSERT INTO task_events (
+                    run_id, workflow_id, task_id,
+                    old_state, new_state, timestamp, attempt_count, error
+                ) VALUES (?, ?, ?, 'running', 'in_doubt', ?, ?, ?)
+                """,
+                (
+                    run_id,
+                    workflow_id,
+                    task_id,
+                    now,
+                    attempt,
+                    f"Supervisor halted in_doubt: {reason}",
+                ),
+            )
+            conn.execute(
+                "UPDATE runs SET status = 'failed', finished_at = ? WHERE run_id = ?",
+                (now, run_id),
+            )
+        elif remedy == AutoRemedy.RETRY:
             if prior_retries >= self.policy.max_auto_retries:
                 # Exceeded allowed supervisor retries -> abort run
                 remedy = AutoRemedy.ABORT_RUN
@@ -241,21 +292,22 @@ class WorkflowSupervisor:
 
     def get_incidents(self, run_id: str | None = None) -> list[ZombieTaskIncident]:
         """Fetch recorded diagnostic supervisor incidents."""
-        conn = self._get_conn()
         cols = (
             "incident_id, run_id, task_id, elapsed_seconds, "
             "remedy_applied, reason, created_at"
         )
-        if run_id:
-            cursor = conn.execute(
-                f"SELECT {cols} FROM supervisor_incidents "
-                "WHERE run_id = ? ORDER BY created_at DESC",
-                (run_id,),
-            )
-        else:
-            cursor = conn.execute(
-                f"SELECT {cols} FROM supervisor_incidents ORDER BY created_at DESC"
-            )
+        with self._conn_ctx() as conn:
+            if run_id:
+                cursor = conn.execute(
+                    f"SELECT {cols} FROM supervisor_incidents "
+                    "WHERE run_id = ? ORDER BY created_at DESC",
+                    (run_id,),
+                )
+            else:
+                cursor = conn.execute(
+                    f"SELECT {cols} FROM supervisor_incidents ORDER BY created_at DESC"
+                )
+            rows = cursor.fetchall()
 
         return [
             ZombieTaskIncident(
@@ -267,5 +319,5 @@ class WorkflowSupervisor:
                 reason=r[5],
                 created_at=r[6],
             )
-            for r in cursor.fetchall()
+            for r in rows
         ]

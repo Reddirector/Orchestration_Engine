@@ -12,8 +12,13 @@ In the Thread backend (`executor="thread"`):
 - When a task reaches its `timeout_seconds`, the coordinator marks the task attempt as timed out, schedules a retry or failure, and moves forward.
 - However, standard Python threads cannot be forcefully killed from the outside without unsafe native CPython hacks.
 - If a thread is stuck inside a blocking C call (e.g., an uncooperative network socket without a socket-level timeout), the underlying thread will remain alive until it returns or the process exits.
+- **Measured Stage 8 consequences (`executor="thread"`, ADR 016):**
+  - A late side effect from a timed-out thread can land after a retry's effect when the service does not honour idempotency keys (`H1`).
+  - A stuck non-daemon pool thread can delay interpreter exit after `run_workflow` returns (`H2`; measured `2.172s` exit hang on a `2.0s` stuck task with `0.1s` timeout).
+  - Repeated timed-out `run_workflow` calls accumulate live background threads until the blocked calls return (`H4`).
+  - The pool caps real active threads at `max_concurrency`, but the coordinator removes timed-out futures from `in_flight` immediately (`runner.py:594`), so a queued follow-up task's timeout clock starts while waiting behind the stuck thread (`H3`).
 
-> **Mitigation**: Use `executor="process"` if hard termination via `SIGTERM` / `SIGKILL` is strictly required.
+> **Mitigation**: Use `executor="process"` if hard termination via process-tree kill (`taskkill /F /T` on Windows; `os.killpg` on POSIX) is strictly required. Use `on_uncertain="halt"` and/or forward `task.idempotency_key` to prevent duplicate side effects on retry (`H7`).
 
 ---
 

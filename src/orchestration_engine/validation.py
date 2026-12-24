@@ -10,20 +10,26 @@ def has_cycle(
     visiting: set[str],
     visited: set[str],
 ) -> bool:
-    if task_id in visiting:
-        return True
-
     if task_id in visited:
         return False
 
+    stack: list[tuple[str, int]] = [(task_id, 0)]
     visiting.add(task_id)
-
-    for dependency in dependencies.get(task_id, []):
-        if has_cycle(dependency, dependencies, visiting, visited):
-            return True
-
-    visiting.remove(task_id)
-    visited.add(task_id)
+    while stack:
+        current, idx = stack[-1]
+        deps = dependencies.get(current, [])
+        if idx < len(deps):
+            stack[-1] = (current, idx + 1)
+            dep = deps[idx]
+            if dep in visiting:
+                return True
+            if dep not in visited:
+                visiting.add(dep)
+                stack.append((dep, 0))
+        else:
+            stack.pop()
+            visiting.remove(current)
+            visited.add(current)
 
     return False
 
