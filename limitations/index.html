@@ -476,6 +476,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../walkthrough/timeout-path/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Walkthrough: Timeout Path
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../api/" class="md-nav__link">
         
   
@@ -766,10 +793,10 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_15" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_16" >
         
           
-          <label class="md-nav__link" for="__nav_15" id="__nav_15_label" tabindex="">
+          <label class="md-nav__link" for="__nav_16" id="__nav_16_label" tabindex="">
             
   
   
@@ -787,8 +814,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_15_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_15">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_16_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_16">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1218,6 +1245,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../decisions/016-timeout-side-effects/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ADR 016: Timeout Side Effects
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1247,10 +1302,10 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_16" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_17" >
         
           
-          <label class="md-nav__link" for="__nav_16" id="__nav_16_label" tabindex="">
+          <label class="md-nav__link" for="__nav_17" id="__nav_17_label" tabindex="">
             
   
   
@@ -1268,8 +1323,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_16_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_16">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_17_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_17">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1658,9 +1713,14 @@
 <p>In the Thread backend (<code>executor="thread"</code>):
 - When a task reaches its <code>timeout_seconds</code>, the coordinator marks the task attempt as timed out, schedules a retry or failure, and moves forward.
 - However, standard Python threads cannot be forcefully killed from the outside without unsafe native CPython hacks.
-- If a thread is stuck inside a blocking C call (e.g., an uncooperative network socket without a socket-level timeout), the underlying thread will remain alive until it returns or the process exits.</p>
+- If a thread is stuck inside a blocking C call (e.g., an uncooperative network socket without a socket-level timeout), the underlying thread will remain alive until it returns or the process exits.
+- <strong>Measured Stage 8 consequences (<code>executor="thread"</code>, ADR 016):</strong>
+  - A late side effect from a timed-out thread can land after a retry's effect when the service does not honour idempotency keys (<code>H1</code>).
+  - A stuck non-daemon pool thread can delay interpreter exit after <code>run_workflow</code> returns (<code>H2</code>; measured <code>2.172s</code> exit hang on a <code>2.0s</code> stuck task with <code>0.1s</code> timeout).
+  - Repeated timed-out <code>run_workflow</code> calls accumulate live background threads until the blocked calls return (<code>H4</code>).
+  - The pool caps real active threads at <code>max_concurrency</code>, but the coordinator removes timed-out futures from <code>in_flight</code> immediately (<code>runner.py:594</code>), so a queued follow-up task's timeout clock starts while waiting behind the stuck thread (<code>H3</code>).</p>
 <blockquote>
-<p><strong>Mitigation</strong>: Use <code>executor="process"</code> if hard termination via <code>SIGTERM</code> / <code>SIGKILL</code> is strictly required.</p>
+<p><strong>Mitigation</strong>: Use <code>executor="process"</code> if hard termination via process-tree kill (<code>taskkill /F /T</code> on Windows; <code>os.killpg</code> on POSIX) is strictly required. Use <code>on_uncertain="halt"</code> and/or forward <code>task.idempotency_key</code> to prevent duplicate side effects on retry (<code>H7</code>).</p>
 </blockquote>
 <hr />
 <h2 id="2-single-node-execution-no-distributed-coordination">2. Single-Node Execution (No Distributed Coordination)<a class="headerlink" href="#2-single-node-execution-no-distributed-coordination" title="Permanent link">&para;</a></h2>
