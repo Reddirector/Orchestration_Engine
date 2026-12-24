@@ -48,6 +48,7 @@ nav:
   - Retry Safety (G8): retry-safety.md
   - "Note: Retry Safety Under Crashes": notes/retry-safety-under-crashes.md
   - Architecture: architecture.md
+  - "Walkthrough: Timeout Path": walkthrough/timeout-path.md
   - API Reference: api.md
   - CLI Reference: cli.md
   - Performance & Benchmarks: performance.md
@@ -70,6 +71,7 @@ nav:
       - "ADR 013: YAML Support": decisions/013-optional-yaml-support.md
       - "ADR 014: CLI Architecture": decisions/014-cli-and-structured-logging.md
       - "ADR 015: Idempotency Key Scope": decisions/015-idempotency-key-scope.md
+      - "ADR 016: Timeout Side Effects": decisions/016-timeout-side-effects.md
   - Quality Reports:
       - "Baseline Report": reports/baseline.md
       - "Stage 2 Report": reports/stage-2-report.md

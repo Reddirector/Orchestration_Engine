@@ -3,8 +3,12 @@ import json
 import logging
 import multiprocessing
 import multiprocessing.connection
+import os
 import pickle
+import signal
 import sqlite3
+import subprocess
+import sys
 import time
 import uuid
 from collections.abc import Callable
@@ -46,11 +50,57 @@ ExecutorType = Literal["thread", "process", "_inline"]
 TaskRunnerCallable = Callable[[Task], bool | TaskResult]
 
 
+def _terminate_process_tree(proc: Any, grace_seconds: float = 0.2) -> None:
+    """Terminate a spawned worker process and any descendant processes."""
+    if not proc.is_alive():
+        return
+    if sys.platform == "win32":
+        if proc.pid is not None:
+            subprocess.run(
+                ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
+            proc.join(timeout=grace_seconds)
+        if proc.is_alive():
+            proc.terminate()
+            proc.join(timeout=0.1)
+            if proc.is_alive():
+                proc.kill()
+                proc.join(timeout=0.1)
+    else:
+        pid = proc.pid
+        if pid is not None and hasattr(os, "killpg"):
+            try:
+                os.killpg(pid, signal.SIGTERM)
+            except OSError:
+                proc.terminate()
+            proc.join(timeout=grace_seconds)
+            if proc.is_alive():
+                try:
+                    os.killpg(pid, signal.SIGKILL)
+                except OSError:
+                    proc.kill()
+                proc.join(timeout=0.1)
+        else:
+            proc.terminate()
+            proc.join(timeout=grace_seconds)
+            if proc.is_alive():
+                proc.kill()
+                proc.join(timeout=0.1)
+
+
 def _process_task_target(
     task: Task,
     task_runner: TaskRunnerCallable,
     pipe: Any,
 ) -> None:
+    if os.name == "posix" and hasattr(os, "setpgrp"):
+        try:
+            os.setpgrp()
+        except OSError:
+            pass
     try:
         ret = task_runner(task)
         if isinstance(ret, TaskResult):
@@ -744,12 +794,7 @@ def _run_coordinator_process(
                     except Exception:
                         pass
                     proc.join(timeout=0.2)
-                    if proc.is_alive():
-                        proc.terminate()
-                        proc.join(timeout=0.1)
-                        if proc.is_alive():
-                            proc.kill()
-                            proc.join(timeout=0.1)
+                    _terminate_process_tree(proc, grace_seconds=0.1)
 
                 if ok:
                     _handle_task_success(
@@ -783,12 +828,7 @@ def _run_coordinator_process(
                         pipe.close()
                     except Exception:
                         pass
-                    if proc.is_alive():
-                        proc.terminate()
-                        proc.join(timeout=0.2)
-                        if proc.is_alive():
-                            proc.kill()
-                            proc.join(timeout=0.1)
+                    _terminate_process_tree(proc, grace_seconds=0.2)
                     fail_time = time_source()
                     logger.warning(
                         "Task '%s' timed out after %ss (attempt %s)",
@@ -820,12 +860,7 @@ def _run_coordinator_process(
                 pipe.close()
             except Exception:
                 pass
-            if proc.is_alive():
-                proc.terminate()
-                proc.join(timeout=0.1)
-                if proc.is_alive():
-                    proc.kill()
-                    proc.join(timeout=0.1)
+            _terminate_process_tree(proc, grace_seconds=0.1)
 
 
 def resume_run(
