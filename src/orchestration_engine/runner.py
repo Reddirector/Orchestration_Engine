@@ -50,6 +50,37 @@ ExecutorType = Literal["thread", "process", "_inline"]
 TaskRunnerCallable = Callable[[Task], bool | TaskResult]
 
 
+def _posix_descendant_pids(root_pid: int) -> list[int]:
+    """Return descendant PIDs of root_pid via /proc without altering process groups."""
+    children_map: dict[int, list[int]] = {}
+    try:
+        entries = os.listdir("/proc")
+    except OSError:
+        return []
+    for name in entries:
+        if not name.isdigit():
+            continue
+        pid = int(name)
+        try:
+            with open(f"/proc/{pid}/stat", encoding="ascii", errors="ignore") as f:
+                stat = f.read()
+            rparen = stat.rfind(")")
+            if rparen == -1:
+                continue
+            ppid = int(stat[rparen + 2 :].split()[1])
+        except (OSError, ValueError, IndexError):
+            continue
+        children_map.setdefault(ppid, []).append(pid)
+
+    descendants: list[int] = []
+    stack = list(children_map.get(root_pid, ()))
+    while stack:
+        cur = stack.pop()
+        descendants.append(cur)
+        stack.extend(children_map.get(cur, ()))
+    return descendants
+
+
 def _terminate_process_tree(proc: Any, grace_seconds: float = 0.2) -> None:
     """Terminate a spawned worker process and any descendant processes."""
     if not proc.is_alive():
@@ -71,24 +102,22 @@ def _terminate_process_tree(proc: Any, grace_seconds: float = 0.2) -> None:
                 proc.join(timeout=0.1)
     else:
         pid = proc.pid
-        if pid is not None and hasattr(os, "killpg"):
+        descendants = _posix_descendant_pids(pid) if pid is not None else []
+        for dpid in reversed(descendants):
             try:
-                os.killpg(pid, signal.SIGTERM)
+                os.kill(dpid, signal.SIGTERM)
             except OSError:
-                proc.terminate()
-            proc.join(timeout=grace_seconds)
-            if proc.is_alive():
-                try:
-                    os.killpg(pid, signal.SIGKILL)
-                except OSError:
-                    proc.kill()
-                proc.join(timeout=0.1)
-        else:
-            proc.terminate()
-            proc.join(timeout=grace_seconds)
-            if proc.is_alive():
-                proc.kill()
-                proc.join(timeout=0.1)
+                pass
+        proc.terminate()
+        proc.join(timeout=grace_seconds)
+        if proc.is_alive():
+            proc.kill()
+            proc.join(timeout=0.1)
+        for dpid in reversed(descendants):
+            try:
+                os.kill(dpid, signal.SIGKILL)
+            except OSError:
+                pass
 
 
 def _process_task_target(
@@ -96,11 +125,6 @@ def _process_task_target(
     task_runner: TaskRunnerCallable,
     pipe: Any,
 ) -> None:
-    if os.name == "posix" and hasattr(os, "setpgrp"):
-        try:
-            os.setpgrp()
-        except OSError:
-            pass
     try:
         ret = task_runner(task)
         if isinstance(ret, TaskResult):

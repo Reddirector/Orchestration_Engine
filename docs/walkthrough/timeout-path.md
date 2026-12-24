@@ -36,7 +36,7 @@ This guide explains step by step what `orchestration-engine` does when a task ru
 2. **Timeout fires (`runner.py:779-816`):**
    - Removes the task from `in_flight`, closes `pipe`, and calls `_terminate_process_tree(proc, grace_seconds=0.2)`:
      - **Windows:** runs `taskkill /F /T /PID <proc.pid>` to terminate the worker and all descendants (`H6` fixed), falling back to `proc.terminate()` / `proc.kill()`.
-     - **POSIX:** sends `SIGTERM` to the worker's process group (`os.killpg`), waits up to `grace_seconds`, then sends `SIGKILL` to the process group if still alive.
+     - **POSIX:** walks `/proc` to collect descendant PIDs and sends `SIGTERM`/`SIGKILL` to descendants and the worker without changing process groups (so `os.killpg(engine_pid, SIGKILL)` still kills both engine and worker on coordinator crash).
    - Calls `_handle_task_failure(..., error=f"timeout after {task.timeout_seconds}s", uncertain=True)`.
    - Same SQLite writes (`task_outputs` then `task_events`) as the thread backend.
 3. **Cleanup (`runner.py:817-820`):**

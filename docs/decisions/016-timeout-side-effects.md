@@ -34,7 +34,7 @@ When a workflow task times out, the coordinator cannot know whether the task's e
 
 Adopt **Option (f)**:
 
-1. **H6 fix (`src/orchestration_engine/runner.py`):** When terminating a timed-out worker in `_run_coordinator_process`, terminate the worker's process tree (`taskkill /F /T /PID` on Windows; `os.setpgrp()` in `_process_task_target` + `os.killpg` on POSIX) with fallback to `proc.terminate()` / `proc.kill()`.
+1. **H6 fix (`src/orchestration_engine/runner.py`):** When terminating a timed-out worker in `_run_coordinator_process`, terminate the worker's process tree (`taskkill /F /T /PID` on Windows; `/proc` descendant walk + `SIGTERM`/`SIGKILL` on POSIX so the worker stays in the engine's process group for `os.killpg` crash handling) with fallback to `proc.terminate()` / `proc.kill()`.
 2. **H8 supervisor fix (`src/orchestration_engine/supervisor.py`):** In `WorkflowSupervisor.scan_and_heal`, inspect `definition_json` for the task's `on_uncertain` policy. When `on_uncertain == "halt"` and the configured remedy is `AutoRemedy.RETRY`, transition the task to `in_doubt` (and mark `runs.status = 'failed'`) instead of resetting it to `ready`.
 3. **No new public API and no default behavior change** for `executor="thread"` (daemon threads rejected; ADR 001 preserved). H1, H2, H3 queue-timer note, H4, and H7 are documented in `docs/limitations.md` and `docs/retry-safety.md`.
 
