@@ -57,7 +57,7 @@ When a worker crashes or times out after committing a side effect (such as an AP
 
 In a synthetic benchmark with a mock service that honours idempotency keys (30 trials per variant), the v1.0.0 engine duplicated the effect after a crash or timeout at several crash points. Forwarding `task.idempotency_key` prevented those duplicates, including reworded retries, but also blocked genuinely changed requests at the same step (30/30). `on_uncertain='halt'` avoided duplicates by stopping for human review. These are not real-world drift rates.
 
-See [benchmarks/regenbench/docs/G8_RESULTS.md](benchmarks/regenbench/docs/G8_RESULTS.md) for the full 5,400-trial matrix, crash-point breakdown, and limitations.
+See [benchmarks/regenbench/docs/G8_RESULTS.md](benchmarks/regenbench/docs/G8_RESULTS.md) for the full 5,400-trial matrix, crash-point breakdown, and limitations. For step-by-step timeout execution and Stage 8 `H1`–`H8` measurements, see [docs/walkthrough/timeout-path.md](docs/walkthrough/timeout-path.md) and [ADR 016](docs/decisions/016-timeout-side-effects.md).
 
 ### Idempotency Key Scope
 
