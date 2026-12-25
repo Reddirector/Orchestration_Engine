@@ -13,6 +13,7 @@ import sqlite3
 import threading
 import time
 from collections.abc import Callable
+from contextlib import closing
 from types import TracebackType
 
 from orchestration_engine.persistence import get_connection
@@ -61,45 +62,45 @@ def acquire_lease(
     """
     now = time_source()
     expires_at = now + ttl_seconds
-    conn = get_connection(db_path)
-    _init_lease_tables(conn)
+    with closing(get_connection(db_path)) as conn:
+        _init_lease_tables(conn)
 
-    with conn:
-        # Check current lease
-        cursor = conn.execute(
-            "SELECT owner_id, expires_at FROM resource_leases WHERE resource_id = ?",
-            (resource_id,),
-        )
-        row = cursor.fetchone()
-
-        if row is None:
-            # Not held by anyone -> insert
-            try:
-                conn.execute(
-                    """
-                    INSERT INTO resource_leases (resource_id, owner_id, acquired_at, expires_at)
-                    VALUES (?, ?, ?, ?)
-                    """,
-                    (resource_id, owner_id, now, expires_at),
-                )
-                return True
-            except sqlite3.IntegrityError:
-                return False
-
-        current_owner, current_expires = row[0], row[1]
-        # Re-acquire if already owned or expired
-        if current_owner == owner_id or now >= current_expires:
+        with conn:
+            # Check current lease
             cursor = conn.execute(
-                """
-                UPDATE resource_leases
-                SET owner_id = ?, acquired_at = ?, expires_at = ?
-                WHERE resource_id = ? AND (owner_id = ? OR expires_at <= ?)
-                """,
-                (owner_id, now, expires_at, resource_id, current_owner, now),
+                "SELECT owner_id, expires_at FROM resource_leases WHERE resource_id = ?",
+                (resource_id,),
             )
-            return cursor.rowcount > 0
+            row = cursor.fetchone()
 
-        return False
+            if row is None:
+                # Not held by anyone -> insert
+                try:
+                    conn.execute(
+                        """
+                        INSERT INTO resource_leases (resource_id, owner_id, acquired_at, expires_at)
+                        VALUES (?, ?, ?, ?)
+                        """,
+                        (resource_id, owner_id, now, expires_at),
+                    )
+                    return True
+                except sqlite3.IntegrityError:
+                    return False
+
+            current_owner, current_expires = row[0], row[1]
+            # Re-acquire if already owned or expired
+            if current_owner == owner_id or now >= current_expires:
+                cursor = conn.execute(
+                    """
+                    UPDATE resource_leases
+                    SET owner_id = ?, acquired_at = ?, expires_at = ?
+                    WHERE resource_id = ? AND (owner_id = ? OR expires_at <= ?)
+                    """,
+                    (owner_id, now, expires_at, resource_id, current_owner, now),
+                )
+                return cursor.rowcount > 0
+
+            return False
 
 
 def renew_lease(
@@ -113,19 +114,19 @@ def renew_lease(
     """Extend the expiration time of an existing lease owned by owner_id."""
     now = time_source()
     expires_at = now + ttl_seconds
-    conn = get_connection(db_path)
-    _init_lease_tables(conn)
+    with closing(get_connection(db_path)) as conn:
+        _init_lease_tables(conn)
 
-    with conn:
-        cursor = conn.execute(
-            """
-            UPDATE resource_leases
-            SET expires_at = ?
-            WHERE resource_id = ? AND owner_id = ? AND expires_at > ?
-            """,
-            (expires_at, resource_id, owner_id, now),
-        )
-        return cursor.rowcount > 0
+        with conn:
+            cursor = conn.execute(
+                """
+                UPDATE resource_leases
+                SET expires_at = ?
+                WHERE resource_id = ? AND owner_id = ? AND expires_at > ?
+                """,
+                (expires_at, resource_id, owner_id, now),
+            )
+            return cursor.rowcount > 0
 
 
 def release_lease(
@@ -134,37 +135,37 @@ def release_lease(
     owner_id: str,
 ) -> bool:
     """Atomically release an advisory lease."""
-    conn = get_connection(db_path)
-    _init_lease_tables(conn)
+    with closing(get_connection(db_path)) as conn:
+        _init_lease_tables(conn)
 
-    with conn:
-        cursor = conn.execute(
-            "DELETE FROM resource_leases WHERE resource_id = ? AND owner_id = ?",
-            (resource_id, owner_id),
-        )
-        return cursor.rowcount > 0
+        with conn:
+            cursor = conn.execute(
+                "DELETE FROM resource_leases WHERE resource_id = ? AND owner_id = ?",
+                (resource_id, owner_id),
+            )
+            return cursor.rowcount > 0
 
 
 def get_lease(db_path: str, resource_id: str) -> LeaseInfo | None:
     """Retrieve lease metadata for a resource."""
-    conn = get_connection(db_path)
-    _init_lease_tables(conn)
+    with closing(get_connection(db_path)) as conn:
+        _init_lease_tables(conn)
 
-    with conn:
-        cursor = conn.execute(
-            "SELECT resource_id, owner_id, acquired_at, expires_at "
-            "FROM resource_leases WHERE resource_id = ?",
-            (resource_id,),
-        )
-        row = cursor.fetchone()
-        if not row:
-            return None
-        return LeaseInfo(
-            resource_id=row[0],
-            owner_id=row[1],
-            acquired_at=row[2],
-            expires_at=row[3],
-        )
+        with conn:
+            cursor = conn.execute(
+                "SELECT resource_id, owner_id, acquired_at, expires_at "
+                "FROM resource_leases WHERE resource_id = ?",
+                (resource_id,),
+            )
+            row = cursor.fetchone()
+            if not row:
+                return None
+            return LeaseInfo(
+                resource_id=row[0],
+                owner_id=row[1],
+                acquired_at=row[2],
+                expires_at=row[3],
+            )
 
 
 class TaskLease:

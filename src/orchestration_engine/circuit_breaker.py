@@ -12,6 +12,7 @@ import functools
 import threading
 import time
 from collections.abc import Callable
+from contextlib import closing
 from enum import StrEnum
 from typing import Any, TypeVar
 
@@ -89,8 +90,7 @@ class CircuitBreaker:
 
     def _init_db(self) -> None:
         assert self.db_path is not None
-        conn = get_connection(self.db_path)
-        with conn:
+        with closing(get_connection(self.db_path)) as conn, conn:
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS circuit_breakers (
@@ -107,8 +107,7 @@ class CircuitBreaker:
     def _load_from_db(self) -> None:
         if not self.db_path:
             return
-        conn = get_connection(self.db_path)
-        with conn:
+        with closing(get_connection(self.db_path)) as conn, conn:
             cursor = conn.execute(
                 "SELECT state, failure_count, success_count, last_state_change, last_failure_time "
                 "FROM circuit_breakers WHERE name = ?",
@@ -125,8 +124,7 @@ class CircuitBreaker:
     def _sync_to_db(self) -> None:
         if not self.db_path:
             return
-        conn = get_connection(self.db_path)
-        with conn:
+        with closing(get_connection(self.db_path)) as conn, conn:
             conn.execute(
                 """
                 INSERT INTO circuit_breakers (
