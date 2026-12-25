@@ -12,6 +12,7 @@ import time
 import traceback
 import uuid
 from collections.abc import Callable
+from contextlib import closing
 from typing import Any
 
 from orchestration_engine.errors import OrchestrationError
@@ -43,8 +44,7 @@ class DeadLetterQueue:
         self._init_db()
 
     def _init_db(self) -> None:
-        conn = get_connection(self.db_path)
-        with conn:
+        with closing(get_connection(self.db_path)) as conn, conn:
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS dead_letter_queue (
@@ -89,8 +89,7 @@ class DeadLetterQueue:
         inp_json = json.dumps(inputs or {})
         meta_json = json.dumps(metadata or {})
 
-        conn = get_connection(self.db_path)
-        with conn:
+        with closing(get_connection(self.db_path)) as conn, conn:
             conn.execute(
                 """
                 INSERT INTO dead_letter_queue (
@@ -138,8 +137,7 @@ class DeadLetterQueue:
         query += " ORDER BY timestamp DESC LIMIT ?"
         params.append(limit)
 
-        conn = get_connection(self.db_path)
-        with conn:
+        with closing(get_connection(self.db_path)) as conn, conn:
             cursor = conn.execute(query, params)
             rows = cursor.fetchall()
 
@@ -163,8 +161,7 @@ class DeadLetterQueue:
 
     def get_message(self, message_id: str) -> DeadLetterMessage | None:
         """Fetch a specific DLQ message by ID."""
-        conn = get_connection(self.db_path)
-        with conn:
+        with closing(get_connection(self.db_path)) as conn, conn:
             cursor = conn.execute(
                 "SELECT message_id, workflow_id, run_id, task_id, inputs_json, "
                 "error_message, stack_trace, timestamp, attempt_count, metadata_json "
@@ -201,15 +198,16 @@ class DeadLetterQueue:
                 f"'{msg.task_id}' is in_doubt"
             )
 
-        # Attempt re-execution
+        # Attempt re-execution; only fall back to single-dict arg on call-signature mismatch
         try:
             res = runner_func(**msg.inputs)
-        except TypeError:
+        except TypeError as exc:
+            if exc.__traceback__ is not None and exc.__traceback__.tb_next is not None:
+                raise
             res = runner_func(msg.inputs)
 
         # On success, purge from DLQ
-        conn = get_connection(self.db_path)
-        with conn:
+        with closing(get_connection(self.db_path)) as conn, conn:
             conn.execute(
                 "DELETE FROM dead_letter_queue WHERE message_id = ?",
                 (message_id,),
@@ -233,8 +231,7 @@ class DeadLetterQueue:
             query += " AND timestamp < ?"
             params.append(cutoff)
 
-        conn = get_connection(self.db_path)
-        with conn:
+        with closing(get_connection(self.db_path)) as conn, conn:
             cursor = conn.execute(query, params)
             return cursor.rowcount
 
