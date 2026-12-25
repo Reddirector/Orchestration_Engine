@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **Process-tree termination on timeout (`H6`, `src/orchestration_engine/runner.py`)**: Terminates spawned worker descendants on timeout (`taskkill /F /T /PID` on Windows; `/proc` descendant walk + `SIGTERM`/`SIGKILL` on POSIX while keeping the worker in the engine's process group for `os.killpg` crash handling).
+- **Supervisor `on_uncertain="halt"` safety (`H8`, `src/orchestration_engine/supervisor.py`)**: `WorkflowSupervisor.scan_and_heal` reads `on_uncertain` from `definition_json` and moves stuck `"halt"` tasks to `in_doubt` (`remedy_applied="NOTIFY"`, `runs.status="failed"`) instead of resetting them to `ready`.
+- **DLQ replay double-execution loophole (`src/orchestration_engine/dead_letter.py`)**: `DeadLetterQueue.replay()` now re-raises internal `TypeError` exceptions from `runner_func` and falls back to `runner_func(msg.inputs)` only on call-signature mismatch (`exc.__traceback__.tb_next is None`).
+- **SQLite connection leaks (`supervisor.py`, `dead_letter.py`, `lease.py`, `circuit_breaker.py`)**: Explicitly closes SQLite connections opened from file paths via `contextlib.closing` / `_conn_ctx` (stops leaks on Windows and per-heartbeat leaks in `TaskLease`).
+- **Deep DAG validation (`src/orchestration_engine/validation.py`)**: Replaced recursive `has_cycle` with iterative 3-color DFS so valid chains below `MAX_TASKS_PER_WORKFLOW=5000` do not hit `RecursionError`.
+
+### Added
+- **Stage 8 timeout characterization & walkthrough**: Added `benchmarks/timeout_effects/` (`run_timeout_matrix.py`, `TIMEOUT_RESULTS.md`, 48 matrix trials + H1–H8 probes), `tests/test_timeout_characterization.py`, `tests/test_bug_hunt_fixes.py`, `tests/test_loopholes_and_bottlenecks.py`, `docs/decisions/016-timeout-side-effects.md`, and `docs/walkthrough/timeout-path.md`.
+
 ## [1.2.1] - 2026-12-21
 
 ### Changed
